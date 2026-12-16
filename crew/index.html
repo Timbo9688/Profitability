@@ -184,7 +184,7 @@ function openAsk(o) {
     var t = $('askT').value.trim(); if (t.length < 2) { toast('Type your question first', true); return; }
     $('askG').disabled = true; $('askG').textContent = 'Sending…';
     api({ action: 'ask', row: o.row, question: t, expect: { customer: o.customer, order: o.order, heads: o.heads } }).then(function () {
-      close(); toast('Question sent — the answer will show on this order'); load();
+      close(); toast('Question sent — the office sees it now'); pollQs(); load();
     }).catch(function (e) { $('askG').disabled = false; $('askG').textContent = 'Send question'; toast(e.message, true); });
   };
 }
@@ -256,28 +256,31 @@ function render() {
 
 // new answers banner + 10-second question poll (12/16/26)
 function seenAns() { try { return JSON.parse(localStorage.getItem('cqSeen') || '{}'); } catch (e) { return {}; } }
-function newAnswers() { var sn = seenAns(); return (D.questions || []).filter(function (q) { return q.answer && !sn[q.id]; }); }
+function newAnswers() { var sn = seenAns(); return (D.questions || []).filter(function (q) { return q.answer && !q.seen && !sn[q.id]; }); }
 function ansBanner() {
   var na = newAnswers(); if (!na.length) return '';
   return '<div class="ansb"><h4>💬 The office answered</h4>' + na.map(function (q) {
     return '<div class="a1"><small>#' + esc(q.order || '—') + ' ' + esc(q.customer) + ' — you asked: ' + esc(q.question) + '</small><b>' + esc(q.answer) + '</b></div>';
   }).join('') + '<button onclick="gotAns()">Got it</button></div>';
 }
-function gotAns() { var sn = seenAns(); (D.questions || []).forEach(function (q) { if (q.answer) sn[q.id] = 1; }); localStorage.setItem('cqSeen', JSON.stringify(sn)); render(); }
-var QSIG = '';
+function gotAns() { var sn = seenAns(), ids = newAnswers().map(function (q) { return q.id; }); ids.forEach(function (id) { sn[id] = 1; }); localStorage.setItem('cqSeen', JSON.stringify(sn)); render();
+  if (ids.length) api({ action: 'seen', ids: ids }).then(pollQs).catch(function () {}); }
+var QSIG = '', QBUSY = false;
 function pollQs() {
-  if (!D || document.hidden || document.querySelector('.askm')) return;
+  if (!D || QBUSY || document.hidden || document.querySelector('.askm')) return;
+  QBUSY = true;
   fetch(API + '?v=crew&what=qs').then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) return;
+    QBUSY = false; if (!d.ok) return;
     var sig = JSON.stringify(d.questions);
     if (sig === QSIG) return;
     var before = newAnswers().length; QSIG = sig; D.questions = d.questions;
     var ae = document.activeElement, typing = ae && ae.id === 'q';
     if (!typing) render();
     if (newAnswers().length > before) { toast('💬 The office answered your question'); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }
-  }).catch(function () {});
+  }).catch(function () { QBUSY = false; });
 }
-setInterval(pollQs, 10000);
+setInterval(pollQs, 3000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) pollQs(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 load(); setInterval(function () { if (!document.hidden) load(); }, 120000);
 </script>
