@@ -127,6 +127,7 @@ body{padding-top:env(safe-area-inset-top)}
   <div class="toast" id="toast"></div><main id="main"><div class="empty">Loading…</div></main>
 </div></div>
 <script>
+if (/[?&]phone=1/.test(location.search)) document.body.classList.add('phone');   // desktop phone-frame preview
 var D = null, view = 'ord', F = 'open', Q = { ord: '', inv: '' }, busy = false;
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
