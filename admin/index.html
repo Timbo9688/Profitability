@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HDPC Admin</title>
+<meta name="apple-mobile-web-app-title" content="HDPC Admin"><meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.json">
+<script>
+// Launcher for the HDPC admin app (Google Apps Script, needs a @heavydutypartscompany.com login).
+// Opened from the home-screen icon (?go=1) it jumps straight to the app in the normal browser, where you're signed in.
+var ADMIN = 'https://script.google.com/a/macros/heavydutypartscompany.com/s/AKfycbwnfB28g1aDVErnefmzJ8iXDQaI6KH0JMlFllAxO43AYSSPB3_f50KdLStm9KS_jopHQQ/exec';
+if (/[?&]go=1/.test(location.search)) location.replace(ADMIN);
+else history.replaceState(null, '', '?go=1');   // so "Add to Home Screen" saves the auto-open address
+</script>
+<style>
+*{box-sizing:border-box;margin:0}body{min-height:100vh;background:repeating-linear-gradient(45deg,#0e0e0f 0 8px,#141416 8px 16px);color:#fff;font:15px/1.5 system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;padding:28px}
+.c{max-width:380px;text-align:center}img{width:132px;height:132px;border-radius:30px;box-shadow:0 10px 40px rgba(215,25,32,.45)}
+h1{font:italic 900 30px Impact,'Arial Black',sans-serif;letter-spacing:.08em;margin:18px 0 4px}h1 span{color:#ff4d55}
+.go{display:block;margin:22px 0;padding:15px;border-radius:12px;background:#d71920;color:#fff;text-decoration:none;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.how{text-align:left;background:rgba(255,255,255,.06);border-left:4px solid #d71920;border-radius:8px;padding:14px 16px;color:#cfcfd3;font-size:14px}.how b{color:#fff}.how p+p{margin-top:8px}
+</style></head>
+<body><div class="c">
+<img src="icon-512.png" alt="HDPC Admin">
+<h1>HDPC <span>ADMIN</span></h1>
+<div style="color:#a0a0a6">Company Google account required</div>
+<a class="go" id="go" href="#">Open admin app</a>
+<div class="how"><p><b>Put it on your home screen:</b></p>
+<p><b>iPhone:</b> in Safari tap Share (square with arrow) &rarr; Add to Home Screen &rarr; Add.</p>
+<p><b>Android:</b> in Chrome tap &#8942; &rarr; Add to Home screen.</p>
+<p>The icon opens the admin app in your browser, where you're already signed in.</p></div>
+</div>
+<script>document.getElementById('go').href = ADMIN;</script>
+</body></html>
