@@ -1322,7 +1322,7 @@ function saveField(o, col, key, value, done, fail) {
 function quickStatus(sel) {
   var o = OD.orders[+sel.dataset.oss], v = sel.value;
   if (!o) return;
-  if (/^shipped$/i.test(v) && !confirmShip(sel, o)) return;
+  // 12/16/26 Tim: SHIPPED saves on the first pick (no double-pick); to undo just pick the old status again
   sel.classList.add('saving');
   saveField(o, 'F', 'status', v, function () { sel.classList.remove('saving'); sel.className = 'ss s-' + sKey(v); toast('#' + o.order + ' ' + o.customer + ' → ' + (v || 'Not started') + (/^shipped$/i.test(v) && o.dnj && !dnjDone(o) ? ' — now order the D&J parts' : '')); if (OF !== 'all' && !ordMatch(o)) setTimeout(renderOrd, 600); else renderOrd(); },
     function () { sel.classList.remove('saving'); sel.value = o.status; });
