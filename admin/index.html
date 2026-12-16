@@ -9,8 +9,14 @@
 // Opened from the home-screen icon (?go=1) it jumps straight to the app in the normal browser, where you're signed in.
 var ADMIN = 'https://script.google.com/a/macros/heavydutypartscompany.com/s/AKfycbwnfB28g1aDVErnefmzJ8iXDQaI6KH0JMlFllAxO43AYSSPB3_f50KdLStm9KS_jopHQQ/exec';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-if (/[?&]go=1/.test(location.search)) location.replace(ADMIN);
-else history.replaceState(null, '', '?go=1');   // so "Add to Home Screen" saves the auto-open address
+var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+var LAUNCHED = /[?&](go|app)=1/.test(location.search) || matchMedia('(display-mode: standalone)').matches;
+if (LAUNCHED) location.replace(ADMIN);
+else if (IOS) history.replaceState(null, '', '?go=1');   // iPhone saves the current address; Android uses the manifest start_url
+// Android Chrome: real "Install app" button
+var DEFER = null;
+addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); DEFER = e; var b = document.getElementById('inst'); if (b) b.style.display = 'block'; });
+addEventListener('appinstalled', function () { var b = document.getElementById('inst'); if (b) b.textContent = 'Installed ✓ — check your home screen'; });
 </script>
 <style>
 *{box-sizing:border-box;margin:0}body{min-height:100vh;background:repeating-linear-gradient(45deg,#0e0e0f 0 8px,#141416 8px 16px);color:#fff;font:15px/1.5 system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;padding:28px}
@@ -23,10 +29,10 @@ h1{font:italic 900 30px Impact,'Arial Black',sans-serif;letter-spacing:.08em;mar
 <img src="icon-512.png" alt="HDPC Admin">
 <h1>HDPC <span>ADMIN</span></h1>
 <div style="color:#a0a0a6">Company Google account required</div>
-<a class="go" id="go" href="#">Open admin app</a>
+<button class="go" id="inst" style="display:none;width:100%;border:0;font:inherit;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:#fff;color:#d71920" onclick="DEFER&&DEFER.prompt()">⬇ Install app</button><a class="go" id="go" href="#">Open admin app</a>
 <div class="how"><p><b>Put it on your home screen:</b></p>
 <p><b>iPhone:</b> in Safari tap Share (square with arrow) &rarr; Add to Home Screen &rarr; Add.</p>
-<p><b>Android:</b> in Chrome tap &#8942; &rarr; Add to Home screen.</p>
+<p><b>Android:</b> open this page in <b>Chrome</b> (not the Samsung browser), tap the white <b>Install app</b> button above &mdash; or tap &#8942; &rarr; <b>Add to Home screen</b> &rarr; <b>Install</b>.</p><p>Don't install from the Google page the app opens on &mdash; install from <b>this</b> page.</p>
 <p>The icon opens the admin app in your browser, where you're already signed in.</p></div>
 </div>
 <script>document.getElementById('go').href = ADMIN;</script>
