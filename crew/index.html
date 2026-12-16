@@ -203,6 +203,7 @@ function render() {
   }
   $('main').innerHTML = h;
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 load(); setInterval(function () { if (!document.hidden) load(); }, 120000);
 </script>
 </body>
