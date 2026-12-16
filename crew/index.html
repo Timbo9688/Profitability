@@ -109,6 +109,13 @@ body{padding-top:env(safe-area-inset-top)}
 .askm textarea{width:100%;box-sizing:border-box;min-height:110px;border:1px solid #ccc;border-radius:10px;padding:10px;font:inherit;font-size:16px;resize:vertical}
 .askm .row2{display:flex;gap:10px;margin-top:12px}.askm button{flex:1;padding:13px;border-radius:10px;border:0;font-weight:800;font-size:15px}
 .askm .go{background:#d71920;color:#fff}.askm .no{background:#e6e6e8;color:#333}
+
+.ansb{margin:0 0 12px;border-radius:12px;background:#0f7a24;color:#fff;padding:12px 14px;box-shadow:0 6px 20px rgba(10,172,35,.35);animation:ansp 1.6s ease-in-out 3}
+@keyframes ansp{50%{transform:scale(1.015)}}
+.ansb h4{margin:0 0 8px;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.ansb .a1{background:rgba(255,255,255,.12);border-radius:8px;padding:8px 10px;margin-top:6px;font-size:14px;line-height:1.35}
+.ansb .a1 small{display:block;opacity:.8;font-size:12px;margin-bottom:3px}.ansb .a1 b{font-weight:800}
+.ansb button{margin-top:10px;width:100%;padding:11px;border:0;border-radius:9px;background:#fff;color:#0f7a24;font-weight:900;font-size:14px}
 </style>
 </head>
 <body>
@@ -190,7 +197,7 @@ function api(body) {
 function load(fromLogin) {
   if (busy) return; busy = true; $('rf').classList.add('spin');
   api().then(function (d) {
-    busy = false; $('rf').classList.remove('spin'); D = d;
+    busy = false; $('rf').classList.remove('spin'); D = d; QSIG = JSON.stringify(d.questions);
     $('sync').textContent = 'Updated ' + d.fetched; render();
   }).catch(function (e) {
     busy = false; $('rf').classList.remove('spin');
@@ -209,6 +216,7 @@ function render() {
   $('cOrd').textContent = open.length;
   var h = '';
   if (view === 'ord') {
+    h += ansBanner();
     if (D.board.length) { var un = D.board.filter(function (b) { return b.status !== 'Read'; }).length;
       h += '<div class="board"><h4>Message board' + (un ? ' · ' + un + ' unseen' : '') + '</h4>' + D.board.map(function (b) { var rd = b.status === 'Read';
         return '<div class="bn' + (rd ? ' rd' : '') + '"><span class="bd"></span><p>' + esc(b.text) + '</p><button class="bt' + (rd ? ' rd' : '') + '" data-br="' + b.row + '" onclick="boardToggle(this)">' + (rd ? '✓ Read' : 'Unseen') + '</button></div>'; }).join('') + '</div>'; }
@@ -245,6 +253,31 @@ function render() {
   }
   $('main').innerHTML = h;
 }
+
+// new answers banner + 10-second question poll (12/16/26)
+function seenAns() { try { return JSON.parse(localStorage.getItem('cqSeen') || '{}'); } catch (e) { return {}; } }
+function newAnswers() { var sn = seenAns(); return (D.questions || []).filter(function (q) { return q.answer && !sn[q.id]; }); }
+function ansBanner() {
+  var na = newAnswers(); if (!na.length) return '';
+  return '<div class="ansb"><h4>💬 The office answered</h4>' + na.map(function (q) {
+    return '<div class="a1"><small>#' + esc(q.order || '—') + ' ' + esc(q.customer) + ' — you asked: ' + esc(q.question) + '</small><b>' + esc(q.answer) + '</b></div>';
+  }).join('') + '<button onclick="gotAns()">Got it</button></div>';
+}
+function gotAns() { var sn = seenAns(); (D.questions || []).forEach(function (q) { if (q.answer) sn[q.id] = 1; }); localStorage.setItem('cqSeen', JSON.stringify(sn)); render(); }
+var QSIG = '';
+function pollQs() {
+  if (!D || document.hidden || document.querySelector('.askm')) return;
+  fetch(API + '?v=crew&what=qs').then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok) return;
+    var sig = JSON.stringify(d.questions);
+    if (sig === QSIG) return;
+    var before = newAnswers().length; QSIG = sig; D.questions = d.questions;
+    var ae = document.activeElement, typing = ae && ae.id === 'q';
+    if (!typing) render();
+    if (newAnswers().length > before) { toast('💬 The office answered your question'); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }
+  }).catch(function () {});
+}
+setInterval(pollQs, 10000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 load(); setInterval(function () { if (!document.hidden) load(); }, 120000);
 </script>
