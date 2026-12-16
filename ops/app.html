@@ -1319,14 +1319,25 @@ function saveField(o, col, key, value, done, fail) {
     o[key] = r.value; done && done();
   }, function (e) { toast(e && e.message || String(e), true); loadOrders(); fail && fail(); });
 }
-function quickStatus(sel) {
-  var o = OD.orders[+sel.dataset.oss], v = sel.value;
-  if (!o) return;
-  // 12/16/26 Tim: SHIPPED saves on the first pick (no double-pick); to undo just pick the old status again
-  sel.classList.add('saving');
-  saveField(o, 'F', 'status', v, function () { sel.classList.remove('saving'); sel.className = 'ss s-' + sKey(v); toast('#' + o.order + ' ' + o.customer + ' → ' + (v || 'Not started') + (/^shipped$/i.test(v) && o.dnj && !dnjDone(o) ? ' — now order the D&J parts' : '')); if (OF !== 'all' && !ordMatch(o)) setTimeout(renderOrd, 600); else renderOrd(); },
-    function () { sel.classList.remove('saving'); sel.value = o.status; });
+function quickStatus(sel) {   // 12/16/26: paint right away, never lock the dropdown, never redraw the table while a dropdown is in use
+  var o = OD.orders[+sel.dataset.oss]; if (!o) return;
+  o._want = sel.value; sel.className = 'ss s-' + sKey(sel.value);
+  if (!o._saving) pumpStatus(o, sel);
 }
+function pumpStatus(o, sel) {
+  var v = o._want;
+  if (v === o.status) { o._saving = false; return; }
+  o._saving = true;
+  saveField(o, 'F', 'status', v, function () {
+    o._saving = false;
+    if (o._want !== o.status) return pumpStatus(o, sel);   // they changed it again while this one saved
+    toast('#' + o.order + ' ' + o.customer + ' → ' + (v || 'Not started') + (/^shipped$/i.test(v) && o.dnj && !dnjDone(o) ? ' — now order the D&J parts' : ''));
+    RENDER_LATER = true;
+  }, function () { o._saving = false; o._want = o.status; sel.value = o.status; sel.className = 'ss s-' + sKey(o.status); });
+}
+var RENDER_LATER = false;
+function selectBusy() { var a = document.activeElement; return !!(a && a.tagName === 'SELECT'); }
+setInterval(function () { if (RENDER_LATER && !selectBusy() && view === 'ord' && !modalOpen) { RENDER_LATER = false; renderOrd(); } }, 700);
 function confirmShip(sel, o) {   // no browser dialogs: first pick arms it, second pick within 4 s saves
   if (sel.dataset.armed === 'SHIPPED') return true;
   sel.dataset.armed = 'SHIPPED'; sel.value = o.status; toast('Pick SHIPPED again to confirm #' + o.order + ' shipped.');
@@ -1497,7 +1508,7 @@ $('rows').innerHTML = Array(9).join('.').split('.').map(function () { return '<t
 $('ord').innerHTML = '<div class="panel">' + Array(8).join('.').split('.').map(function () { return '<div style="padding:16px"><div class="sk" style="height:16px"></div></div>'; }).join('') + '</div>';
 render(); load();
 // don't redraw while someone is typing a note/answer (12/16/26)
-function typingNow() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.id !== 'oq' && a.type !== 'checkbox' && a.value); }
+function typingNow() { var a = document.activeElement; return !!(a && ((/^(INPUT|TEXTAREA)$/.test(a.tagName) && a.id !== 'oq' && a.type !== 'checkbox' && a.value) || a.tagName === 'SELECT')); }
 setInterval(function () { if (!modalOpen && !document.hidden && !typingNow()) load(true); }, 60000);
 </script>
 </body></html>
