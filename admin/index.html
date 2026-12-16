@@ -8,6 +8,11 @@
 // Launcher for the HDPC admin app (Google Apps Script, needs a @heavydutypartscompany.com login).
 // Opened from the home-screen icon (?go=1) it jumps straight to the app in the normal browser, where you're signed in.
 var ADMIN = 'https://script.google.com/a/macros/heavydutypartscompany.com/s/AKfycbwnfB28g1aDVErnefmzJ8iXDQaI6KH0JMlFllAxO43AYSSPB3_f50KdLStm9KS_jopHQQ/exec';
+// personal admin link (Gmail users): install.html#k=KEY saves the key on this phone; the icon then opens the app with it
+try {
+  var hk = location.hash.match(/k=([\w-]{20,})/); if (hk) { localStorage.setItem('hdpcK', hk[1]); history.replaceState(null, '', location.pathname); }
+  var sk = localStorage.getItem('hdpcK'); if (sk) ADMIN = 'https://script.google.com/macros/s/AKfycbwnfB28g1aDVErnefmzJ8iXDQaI6KH0JMlFllAxO43AYSSPB3_f50KdLStm9KS_jopHQQ/exec?k=' + encodeURIComponent(sk);
+} catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 var LAUNCHED = /[?&](go|app)=1/.test(location.search) || matchMedia('(display-mode: standalone)').matches;
