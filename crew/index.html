@@ -96,6 +96,19 @@ select.st:disabled{opacity:.5}select.st option{color:#111;background:#fff}
 body{padding-top:env(safe-area-inset-top)}
 .empty{text-align:center;color:var(--t3);padding:40px 0}
 .err{background:#fde8e8;color:#b91c1c;padding:10px 12px;border-radius:8px;margin-bottom:10px}
+
+/* crew questions (12/16/26) */
+.qa{margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(215,25,32,.08);border-left:3px solid #d71920;font-size:13px;line-height:1.35}
+.qa .qq2{font-weight:700}.qa .ans{margin-top:5px;padding:6px 8px;border-radius:6px;background:rgba(10,172,35,.12);color:inherit}
+.qa .ans b{color:#0a8a1f}.qa .wt{margin-top:4px;font-size:12px;opacity:.65;font-style:italic}
+.qa.done{border-left-color:#0aac23;background:rgba(10,172,35,.06)}
+.askm{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:99}
+.askm .bx{background:#fff;color:#111;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+@media(min-width:700px){.askm{align-items:center}.askm .bx{border-radius:16px}}
+.askm h3{margin:0 0 4px;font-size:17px}.askm .who{font-size:13px;color:#666;margin-bottom:10px}
+.askm textarea{width:100%;box-sizing:border-box;min-height:110px;border:1px solid #ccc;border-radius:10px;padding:10px;font:inherit;font-size:16px;resize:vertical}
+.askm .row2{display:flex;gap:10px;margin-top:12px}.askm button{flex:1;padding:13px;border-radius:10px;border:0;font-weight:800;font-size:15px}
+.askm .go{background:#d71920;color:#fff}.askm .no{background:#e6e6e8;color:#333}
 </style>
 </head>
 <body>
@@ -124,6 +137,7 @@ function notStarted(o) { var s = String(o.status || '').trim(); return !s || /^s
 var CS = ['Teardown', 'Build', 'CORE', 'Done'];
 function setStatus(el) {
   var o = D.orders.filter(function (x) { return x.row === +el.dataset.row; })[0], to = el.value; if (!o) return;
+  if (to === '__q') { render(); return openAsk(o); }
   el.disabled = true; el.className = 'st s-' + sKey(to);
   api({ row: o.row, col: 'F', old: o.status, value: to, expect: { customer: o.customer, order: o.order, heads: o.heads } }).then(function (r) {
     if (r.conflict) { toast('Someone already changed that one to ' + (r.current || 'blank') + ' \u2014 refreshed'); load(); return; }
@@ -140,6 +154,32 @@ function boardToggle(el) {
   }).catch(function (e) { toast(e.message, true); load(); });
 }
 function isNew(o) { return /\bnew\b(?!\s*style)/i.test(o.heads) && !/carb|psu|pgu/i.test(o.heads); }
+
+// ---- questions (12/16/26) ----
+function qsFor(o) { return (D.questions || []).filter(function (q) { return o.order ? String(q.order) === String(o.order) : (q.customer === o.customer && q.heads === o.heads); }); }
+function qHtml(o) {
+  return qsFor(o).map(function (q) {
+    return '<div class="qa' + (q.answer ? ' done' : '') + '"><div class="qq2">❓ ' + esc(q.question) + '</div>' +
+      (q.answer ? '<div class="ans"><b>Answer:</b> ' + esc(q.answer) + '</div>' : '<div class="wt">Asked ' + esc(q.asked) + ' — waiting for an answer</div>') + '</div>';
+  }).join('');
+}
+function openAsk(o) {
+  var m = document.createElement('div'); m.className = 'askm';
+  m.innerHTML = '<div class="bx"><h3>Ask about this order</h3><div class="who">#' + esc(o.order || '—') + ' · ' + esc(o.customer) + ' · ' + esc(dec(o.heads)) + '</div>' +
+    '<textarea id="askT" placeholder="e.g. Do we have the gasket set for this? What head is this?"></textarea>' +
+    '<div class="row2"><button class="no" id="askN">Cancel</button><button class="go" id="askG">Send question</button></div></div>';
+  document.body.appendChild(m);
+  var close = function () { m.remove(); };
+  m.addEventListener('click', function (e) { if (e.target === m) close(); });
+  $('askN').onclick = close; setTimeout(function () { $('askT').focus(); }, 50);
+  $('askG').onclick = function () {
+    var t = $('askT').value.trim(); if (t.length < 2) { toast('Type your question first', true); return; }
+    $('askG').disabled = true; $('askG').textContent = 'Sending…';
+    api({ action: 'ask', row: o.row, question: t, expect: { customer: o.customer, order: o.order, heads: o.heads } }).then(function () {
+      close(); toast('Question sent — the answer will show on this order'); load();
+    }).catch(function (e) { $('askG').disabled = false; $('askG').textContent = 'Send question'; toast(e.message, true); });
+  };
+}
 var API = 'https://script.google.com/macros/s/AKfycbxZS62ZMj-SJhzvtag7cqMEXOs5KrmvOsgH7MYC27zT4Gwcn93x3FlC37g3jwDTtzctdw/exec';
 function api(body) {
   var p = body ? fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ v: 'crew' }, body)) })
@@ -173,19 +213,20 @@ function render() {
         return '<div class="bn' + (rd ? ' rd' : '') + '"><span class="bd"></span><p>' + esc(b.text) + '</p><button class="bt' + (rd ? ' rd' : '') + '" data-br="' + b.row + '" onclick="boardToggle(this)">' + (rd ? '✓ Read' : 'Unseen') + '</button></div>'; }).join('') + '</div>'; }
     h += '<div class="srch">' + SRCH + '<input id="q" placeholder="Search customer, order #, heads…" value="' + esc(Q.ord) + '" oninput="search(this)"></div>';
     var nw = open.filter(isNew).length;
-    h += '<div class="chips">' + [['open', 'Open', open.length], ['new', 'New heads', nw], ['all', 'All', D.orders.length]].map(function (c) { return '<button class="' + (F === c[0] ? 'on' : '') + '" onclick="setF(\'' + c[0] + '\')">' + c[1] + '<span class="c">' + c[2] + '</span></button>'; }).join('') + '</div>';
-    var list = (F === 'all' ? D.orders : F === 'new' ? open.filter(isNew) : open).filter(function (o) { return hit([o.customer, o.order, o.heads, o.notes, o.status].join(' '), Q.ord); });
+    var withQ = D.orders.filter(function (o) { return qsFor(o).length; }), nq = withQ.length;
+    h += '<div class="chips">' + [['open', 'Open', open.length], ['new', 'New heads', nw]].concat(nq ? [['qs', 'Questions', nq]] : []).concat([['all', 'All', D.orders.length]]).map(function (c) { return '<button class="' + (F === c[0] ? 'on' : '') + '" onclick="setF(\'' + c[0] + '\')">' + c[1] + '<span class="c">' + c[2] + '</span></button>'; }).join('') + '</div>';
+    var list = (F === 'all' ? D.orders : F === 'new' ? open.filter(isNew) : F === 'qs' ? withQ : open).filter(function (o) { return hit([o.customer, o.order, o.heads, o.notes, o.status].join(' '), Q.ord); });
     if (!list.length) h += '<div class="empty">No orders match.</div>';
     else {
       var st = function (o) { var k = notStarted(o) ? 'none' : sKey(o.status), cur = notStarted(o) ? '' : o.status, opts = CS.indexOf(cur) >= 0 ? CS : [cur || ''].concat(CS);
-        return '<select class="st s-' + k + '" data-row="' + o.row + '" onchange="setStatus(this)">' + opts.map(function (s) { return '<option value="' + esc(s) + '"' + (s === cur ? ' selected' : '') + (s === cur && CS.indexOf(s) < 0 ? ' disabled' : '') + '>' + (s ? esc(s) : 'Not started') + '</option>'; }).join('') + '</select>'; };
+        return '<select class="st s-' + k + '" data-row="' + o.row + '" onchange="setStatus(this)">' + opts.map(function (s) { return '<option value="' + esc(s) + '"' + (s === cur ? ' selected' : '') + (s === cur && CS.indexOf(s) < 0 ? ' disabled' : '') + '>' + (s ? esc(s) : 'Not started') + '</option>'; }).join('') + '<option value="__q">❓ Ask a question…</option>' + '</select>'; };
       h += '<div class="cards">' + list.map(function (o) {
         return '<div class="card' + (isNew(o) ? ' new' : '') + '"><div class="ch"><b>#' + esc(o.order || '—') + '</b><span>' + esc(o.date) + '</span>' + st(o) + '</div>' +
           '<div class="cn">' + esc(o.customer) + '</div><div class="hd"><span class="q">' + esc(o.qty) + '×</span>' + (isNew(o) ? '<span class="tag">NEW</span>' : '') + esc(dec(o.heads)) + '</div>' +
-          (o.notes ? '<div class="nt">' + esc(dec(o.notes)) + '</div>' : '') + '</div>';
+          (o.notes ? '<div class="nt">' + esc(dec(o.notes)) + '</div>' : '') + qHtml(o) + '</div>';
       }).join('') + '</div>';
       h += '<table><thead><tr><th>Date</th><th>Order</th><th>Customer</th><th>Qty</th><th>Heads · notes</th><th>Status</th></tr></thead><tbody>' + list.map(function (o) {
-        return '<tr><td class="d">' + esc(o.date) + '</td><td class="o">#' + esc(o.order || '—') + '</td><td>' + esc(o.customer) + '</td><td class="qq">' + esc(o.qty) + '</td><td>' + (isNew(o) ? '<span class="tag">NEW</span>' : '') + esc(dec(o.heads)) + (o.notes ? '<div class="sub">' + esc(dec(o.notes)) + '</div>' : '') + '</td><td>' + st(o) + '</td></tr>';
+        return '<tr><td class="d">' + esc(o.date) + '</td><td class="o">#' + esc(o.order || '—') + '</td><td>' + esc(o.customer) + '</td><td class="qq">' + esc(o.qty) + '</td><td>' + (isNew(o) ? '<span class="tag">NEW</span>' : '') + esc(dec(o.heads)) + (o.notes ? '<div class="sub">' + esc(dec(o.notes)) + '</div>' : '') + qHtml(o) + '</td><td>' + st(o) + '</td></tr>';
       }).join('') + '</tbody></table>';
     }
   } else {
