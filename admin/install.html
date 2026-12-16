@@ -11,7 +11,7 @@ var ADMIN = 'https://script.google.com/a/macros/heavydutypartscompany.com/s/AKfy
 // personal admin link (Gmail users): install.html#k=KEY saves the key on this phone; the icon then opens the app with it
 try {
   var hk = location.hash.match(/k=([\w-]{20,})/); if (hk) { localStorage.setItem('hdpcK', hk[1]); history.replaceState(null, '', location.pathname); }
-  var sk = localStorage.getItem('hdpcK'); if (sk) ADMIN = 'https://script.google.com/macros/s/AKfycbwnfB28g1aDVErnefmzJ8iXDQaI6KH0JMlFllAxO43AYSSPB3_f50KdLStm9KS_jopHQQ/exec?k=' + encodeURIComponent(sk);
+  var sk = localStorage.getItem('hdpcK'); if (sk) ADMIN = 'https://script.google.com/macros/s/AKfycbwilTcNo6c8M50_wT_P0oB0cO0l9tDWhkoU1yvHCL-B6XRk_tnbLWSbyTyeFul5dUwY/exec?k=' + encodeURIComponent(sk);
 } catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
