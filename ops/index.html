@@ -11,12 +11,13 @@ var ADMIN = 'https://script.google.com/a/macros/heavydutypartscompany.com/s/AKfy
 // personal admin link (Gmail users): install.html#k=KEY saves the key on this phone; the icon then opens the app with it
 try {
   var hk = location.hash.match(/k=([\w-]{20,})/); if (hk) { localStorage.setItem('hdpcK', hk[1]); history.replaceState(null, '', location.pathname); }
-  var sk = localStorage.getItem('hdpcK'); if (sk) ADMIN = 'https://script.google.com/macros/s/AKfycbwilTcNo6c8M50_wT_P0oB0cO0l9tDWhkoU1yvHCL-B6XRk_tnbLWSbyTyeFul5dUwY/exec?k=' + encodeURIComponent(sk);
+  var sk = localStorage.getItem('hdpcK'); if (!sk) ADMIN = null; if (sk) ADMIN = 'https://script.google.com/macros/s/AKfycbwilTcNo6c8M50_wT_P0oB0cO0l9tDWhkoU1yvHCL-B6XRk_tnbLWSbyTyeFul5dUwY/exec?k=' + encodeURIComponent(sk);
 } catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 var LAUNCHED = /[?&](go|app)=1/.test(location.search) || matchMedia('(display-mode: standalone)').matches;
-if (LAUNCHED) location.replace(ADMIN);
+if (LAUNCHED && ADMIN) location.replace(ADMIN);
+if (!ADMIN) addEventListener('DOMContentLoaded', function () { var g = document.getElementById('go'); g.textContent = 'Key missing — open the link from Tim\'s email in Chrome first'; g.removeAttribute('href'); g.style.background = '#555'; });
 else if (IOS) history.replaceState(null, '', '?go=1');   // iPhone saves the current address; Android uses the manifest start_url
 // Android Chrome: real "Install app" button
 var DEFER = null;
@@ -40,5 +41,5 @@ h1{font:italic 900 30px Impact,'Arial Black',sans-serif;letter-spacing:.08em;mar
 <p><b>Android:</b> open this page in <b>Chrome</b> (not the Samsung browser), tap the white <b>Install app</b> button above &mdash; or tap &#8942; &rarr; <b>Add to Home screen</b> &rarr; <b>Install</b>.</p><p>Don't install from the Google page the app opens on &mdash; install from <b>this</b> page.</p>
 <p>The icon opens the admin app in your browser, where you're already signed in.</p></div>
 </div>
-<script>document.getElementById('go').href = ADMIN;</script>
+<script>if (ADMIN) document.getElementById('go').href = ADMIN;</script>
 </body></html>
