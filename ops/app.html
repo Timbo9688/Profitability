@@ -258,6 +258,16 @@ textarea.mail-in{min-height:260px;resize:vertical;line-height:1.5}
 .mh p{color:var(--t2);font-size:13px;margin-top:3px}
 .mb{padding:8px 26px;overflow:auto;flex:1}
 .mf{padding:16px 26px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.lbq{font-size:18px;font-weight:700;margin:18px 0 12px}
+.lbyn{display:flex;gap:12px;margin-bottom:22px}.lbyn .btn{padding:14px 22px;font-size:15px}
+.lbrow{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.lbnote{color:var(--t2);font-size:12.5px;margin:14px 0 6px}
+.lblink{color:var(--t2);font-size:13px;text-decoration:underline}
+.lbwarn{margin:12px 0;padding:10px 14px;border-radius:10px;background:rgba(255,190,60,.14);border:1px solid rgba(255,190,60,.45);font-size:13px}
+.lbt td{vertical-align:middle}.lbk{font-weight:700;white-space:nowrap;width:120px}.lbk.ret{color:var(--acc)}
+.lbopt{display:inline-flex;align-items:center;gap:6px;margin:3px 14px 3px 0;padding:7px 12px;border:1px solid var(--line2);border-radius:10px;cursor:pointer;font-size:13px}
+.lbopt.on{border-color:var(--acc);background:rgba(77,141,255,.12)}.lbopt i{font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#3fbf6f}
+.lbsm{color:var(--t3);font-size:12px;margin-left:6px}
 .ci{width:100%;border-collapse:collapse}
 .ci th{position:static;background:none;backdrop-filter:none;cursor:default;padding:12px 8px;font-size:10.5px}
 .ci td{padding:10px 8px;font-size:13px;border-bottom:1px solid var(--line)}
@@ -390,6 +400,7 @@ tr.isperf td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .ostat button.on{border-color:var(--t1);box-shadow:0 0 0 1px var(--t1)}
 .match{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;gap:10px}
 .match:last-child{border:0}
+.bdays{opacity:.6;font-weight:600}
 @media (max-width:760px){
   .ot tbody tr:not(.grp){grid-template-columns:1fr auto}
   .ot td.c-dt,.ot td.c-qt{display:none}
@@ -644,7 +655,7 @@ function run(fn, args, ok, bad) {
   var r = (window.google && google.script && google.script.run) ? google.script.run : window.MOCK_RUN;
   var fail = bad || function (e) { toast(e && e.message || String(e), true); }, settled = false;
   // writes get a 45 s safety net so a button never spins forever (the result may still land — check before retrying)
-  var t = (fn === 'appData' || fn === 'appOrdersData' || fn === 'appForceSync') ? null : setTimeout(function () { if (settled) return; settled = true; fail(new Error('No answer from Google after 45 seconds. It may or may not have saved. Check the Incoming tab / sheet before trying again.')); load(true); }, 45000);
+  var t = (fn === 'appData' || fn === 'appOrdersData' || fn === 'appForceSync') ? null : setTimeout(function () { if (settled) return; settled = true; fail(new Error('No answer from Google after ' + (/^appLabel/.test(fn) ? 120 : 45) + ' seconds. It may or may not have saved. Check before trying again.')); if (!/^appLabel/.test(fn)) load(true); }, /^appLabel/.test(fn) ? 120000 : 45000);
   r = r.withSuccessHandler(function (v) { clearTimeout(t); if (settled && fn !== 'appData' && fn !== 'appOrdersData') { load(true); return; } settled = true; ok(v); })
    .withFailureHandler(function (e) { clearTimeout(t); if (settled) return; settled = true; fail(e); });
   if (window.AK && window.google && google.script) r.appKeyed(window.AK, fn, args || []); else r[fn].apply(null, args || []);
@@ -983,6 +994,8 @@ function drawNoRows() {
   }).join('');
   noTot();
 }
+function bizDays(ds) { var m = String(ds || '').match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (!m) return null; var n = new Date(), y = m[3] ? +m[3] : n.getFullYear(); if (y < 100) y += 2000; var d = new Date(y, m[1] - 1, +m[2]); if (!m[3] && d > n) d.setFullYear(y - 1); var t = new Date(n.getFullYear(), n.getMonth(), n.getDate()), c = 0; if (d >= t) return 0; d.setDate(d.getDate() + 1); while (d <= t) { var w = d.getDay(); if (w && w < 6) c++; d.setDate(d.getDate() + 1); } return c; }
+function bizTag(ds) { var b = bizDays(ds); return b === null ? '' : ' <span class="bdays" title="Business days since ordered (order day not counted)">(' + b + ')</span>'; }
 function today() { var d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function orderName(v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return !v || /\d/.test(v) ? v : v + ' ' + today(); }
 // new-order mode: lines grouped by vendor → one order (sheet column) per vendor
@@ -1185,14 +1198,197 @@ function crewAnswer(t) {
     toast('Answer sent — the crew sees it on that order.'); renderOrd();
   }, function (er) { t.disabled = false; t.textContent = 'Send'; toast(er && er.message || String(er), true); });
 }
-// ---- order # opens the order in Shippo ----
+// ---- order # opens the label builder (12/17/26): one screen — return Y/N, heads, box, insurance -> rates load -> Buy -> one PDF ----
+var LB = null, LBT = null;
 function openShippo(t) {
-  var n = t.dataset.ship, w = window.open('about:blank', '_blank');
+  var n = t.dataset.ship, tr = t.closest('tr'), o = tr && OD && OD.orders[+tr.dataset.oo];
+  var heads = parseInt(o && o.qty, 10) || 1;   // sheet Qty already counts heads (a pair = 2)
+  LB = { n: n, cust: (o && o.customer) || '', headsTxt: (o && o.heads) || '', heads: Math.min(heads, 6), ret: null, seq: 0 };
+  lbForm();
+  $('drawer').classList.remove('on'); $('modal').classList.add('on'); $('scrim').classList.add('on'); modalOpen = true;
+  setTimeout(function () { var x = $('lbL'); if (x) x.focus(); }, 50);
+  zbStatus();   // which Zebra route this computer has
+  // prefill the stock box from the website (still editable — different box when we're out of one size)
+  var me = LB;
+  run('appLabelBoxes', [n], function (b) {
+    if (LB !== me || !b || !b.ok) return;
+    var set = function (id, v) { var x = $(id); if (x && x.value === '' && v != null) x.value = v; };
+    set('lbL', b.l); set('lbW', b.w); set('lbHt', b.h); set('lbLb', b.lb);
+    LB.sold = b.sold || 0; lbInsFill();
+    lbChanged();
+  }, function () {});
+}
+function lbHead(sub) {
+  return '<div class="mh"><div style="flex:1"><h2>Ship #' + esc(LB.n) + (LB.cust ? ' — ' + esc(LB.cust) : '') + '</h2><p id="lbSub">' + sub + '</p></div><button class="ib" onclick="closeAll()">' + ICON.x + '</button></div>';
+}
+function lbForm() {
+  var inp = function (lab, id, v, w) { return '<div class="field" style="margin:0"><label>' + lab + '</label><input id="' + id + '" value="' + esc(v) + '" inputmode="decimal" oninput="lbChanged()" style="width:' + (w || 90) + 'px"></div>'; };
+  $('modal').innerHTML = lbHead(esc(LB.headsTxt) || 'UPS Ground labels') +
+    '<div class="mb"><div class="lbrow" style="margin-top:14px"><div class="field" style="margin:0"><label>Return labels?</label><div class="lbyn">' +
+    '<button class="btn ' + (LB.ret === 1 ? 'pri' : 'gh') + '" id="lbY" onclick="lbSetRet(1)">Yes</button><button class="btn ' + (LB.ret === 0 ? 'pri' : 'gh') + '" id="lbN" onclick="lbSetRet(0)">No</button></div></div>' +
+    inp('Heads', 'lbH', LB.heads, 70) + inp('Box L', 'lbL', '') + inp('W', 'lbW', '') + inp('H', 'lbHt', '') + inp('Lb per box', 'lbLb', '') + inp('Insurance $ per box', 'lbI', '', 130).replace('oninput="lbChanged()"', 'oninput="LB.insTyped=1;lbChanged()"') + '</div>' +
+    '<div id="lbRates"><p class="lbnote">Fill in the box, weight and insurance — rates from both UPS accounts load here.</p></div></div>' +
+    '<div class="mf"><span class="err" id="lbErr"></span><span class="sp"></span><span class="lbsm" id="lbZ">Zebra: checking…</span><a class="lblink" href="#" onclick="lbReprint(this);return false">Reprint bought labels</a><a class="lblink" href="#" onclick="zbFixLang(this);return false" title="Use once if the Zebra prints gibberish">Printer printing gibberish? Fix it</a><a class="lblink" href="#" onclick="lbOldShippo();return false">Just open in Shippo</a>' +
+    '<button class="btn pri" id="lbGo" onclick="lbBuy(this)" disabled>Buy</button></div>';
+}
+// insurance per box = what the order sold for ÷ heads (a pair sold for $1,800 = $900 a box), unless typed over
+function lbInsFill() {
+  var i = $('lbI'), h = parseInt($('lbH') && $('lbH').value, 10);
+  if (!i || LB.insTyped || !LB.sold || !(h >= 1)) return;
+  i.value = Math.ceil(LB.sold / h);
+}
+function lbSetRet(v) { LB.ret = v; $('lbY').className = 'btn ' + (v === 1 ? 'pri' : 'gh'); $('lbN').className = 'btn ' + (v === 0 ? 'pri' : 'gh'); lbChanged(0); }
+function lbChanged(delay) {
+  if (LB.buying) return;
+  lbInsFill();
+  clearTimeout(LBT); LB.q = null; lbBtn();
+  var num = function (id) { var v = String($(id).value).replace(/[^0-9.]/g, ''); return v === '' ? NaN : Number(v); };
+  var f = { heads: Math.round(num('lbH')), l: num('lbL'), w: num('lbW'), h: num('lbHt'), lb: num('lbLb'), ins: num('lbI') };
+  var ready = LB.ret != null && f.heads >= 1 && f.heads <= 6 && f.l > 0 && f.w > 0 && f.h > 0 && f.lb > 0 && f.ins >= 0;
+  $('lbErr').textContent = (f.heads > 6) ? 'Heads must be 1 to 6.' : '';
+  if (!ready) { $('lbRates').innerHTML = '<p class="lbnote">' + (LB.ret == null ? 'Pick Yes or No for return labels' + (f.l > 0 && f.ins >= 0 ? '' : f.l > 0 ? ' and fill in insurance' : ', then fill in the box, weight and insurance') : 'Fill in the box, weight and insurance') + ' — rates from both UPS accounts load here.</p>'; return; }
+  LBT = setTimeout(function () { lbQuote(f); }, delay == null ? 900 : delay);
+}
+function lbQuote(f) {
+  var seq = ++LB.seq, cnt = f.heads * (LB.ret ? 2 : 1);
+  $('lbRates').innerHTML = '<p class="lbnote">Getting UPS Ground rates for ' + cnt + ' label' + (cnt > 1 ? 's' : '') + '…</p>';
+  run('appLabelQuote', [LB.n, { out: f.heads, ret: LB.ret ? f.heads : 0, parcel: { l: f.l, w: f.w, h: f.h, lb: f.lb }, ins: f.ins }], function (r) {
+    if (seq !== LB.seq) return;   // fields changed while this was loading
+    LB.q = r; LB.pick = r.labels.map(function (l) { return l.rates.length ? 0 : -1; }); lbPick();
+  }, function (er) { if (seq !== LB.seq) return; $('lbRates').innerHTML = '<p class="err">' + esc(er && er.message || String(er)) + '</p>'; });
+}
+function lbName(l) { return (l.kind === 'out' ? 'Outbound' : 'Return') + ' #' + l.no; }
+function lbTotal() { var s = 0; LB.q.labels.forEach(function (l, i) { if (LB.pick[i] >= 0) s += l.rates[LB.pick[i]].amount; }); return s; }
+function lbBtn() {
+  var b = $('lbGo'); if (!b) return;
+  var cnt = LB.q ? LB.pick.filter(function (p) { return p >= 0; }).length : 0;
+  b.disabled = !cnt; b.textContent = cnt ? 'Buy ' + cnt + ' label' + (cnt === 1 ? '' : 's') + ' — $' + lbTotal().toFixed(2) : 'Buy';
+}
+function lbPick() {
+  var q = LB.q, o = q.order;
+  $('lbSub').textContent = o.name + ' · ' + o.addr;
+  var rows = q.labels.map(function (l, i) {
+    var opts = l.rates.length ? l.rates.map(function (r, k) {
+      return '<label class="lbopt' + (LB.pick[i] === k ? ' on' : '') + '"><input type="radio" name="lbp' + i + '" ' + (LB.pick[i] === k ? 'checked' : '') + ' onchange="LB.pick[' + i + ']=' + k + ';lbPick()">' +
+        esc(r.acct) + ' <b>$' + r.amount.toFixed(2) + '</b>' + (k === 0 && l.rates.length > 1 && r.amount < l.rates[1].amount ? ' <i>cheapest</i>' : '') + '</label>';
+    }).join('') : '<span class="err">' + esc(l.msgs.join(' ')) + '</span>';
+    return '<tr><td class="lbk ' + l.kind + '">' + lbName(l) + '</td><td>' + opts + '</td></tr>';
+  }).join('');
+  $('lbRates').innerHTML = (o.existing ? '<div class="lbwarn">⚠ This order already has ' + o.existing + ' label' + (o.existing > 1 ? 's' : '') + ' in Shippo. Make sure you\'re not buying them twice. <button class="btn pri" style="margin-left:10px;padding:6px 12px" onclick="lbReprint(this)">Print those ' + o.existing + ' again</button></div>' : '') +
+    '<table class="ci lbt"><tbody>' + rows + '</tbody></table>';
+  lbBtn();
+}
+function lbOldShippo() {
+  var n = LB.n, w = window.open('about:blank', '_blank');
   if (w) try { w.document.write('<p style="font:16px system-ui;padding:30px">Opening order #' + esc(n) + ' in Shippo…</p>'); } catch (e) {}
+  closeAll();
   run('appShippoLink', [n], function (r) {
     if (w) w.location.href = r.url; else window.open(r.url, '_blank');
     if (!r.found) toast('Couldn\'t find #' + n + ' in Shippo — opened the Shippo orders list.', true);
   }, function () { if (w) w.location.href = 'https://apps.goshippo.com/orders'; });
+}
+function lbBuy(btn) {
+  var q = LB.q, picks = [];
+  q.labels.forEach(function (l, i) { if (LB.pick[i] >= 0) picks.push({ rate: l.rates[LB.pick[i]].id, kind: l.kind, no: l.no }); });
+  if (!picks.length) return;
+  btn.disabled = true; btn.textContent = 'Buying…'; $('lbErr').textContent = ''; LB.buying = true;
+  LB.shippoUrl = 'https://apps.goshippo.com/orders/' + q.order.id;
+  run('appLabelBuy', [LB.n, q.order.id, picks], function (r) { LB.bought = r; lbDone(); lbZebra(); }, function (er) {
+    LB.buying = false; btn.disabled = false; btn.textContent = 'Try again'; $('lbErr').textContent = (er && er.message || String(er)) + ' — check Shippo before trying again.';
+  });
+}
+function lbDone() {
+  var r = LB.bought, ok = r.labels.filter(function (l) { return l.tn; }), bad = r.labels.filter(function (l) { return !l.tn; });
+  LB.pdfUrl = null;
+  var rows = r.labels.map(function (l) {
+    return '<tr><td class="lbk ' + l.kind + '">' + lbName(l) + '</td><td>' + (l.tn ? '<a href="' + esc(l.label) + '" target="_blank">' + esc(l.tn) + '</a> <span class="lbsm">' + esc(l.acct || '') + (l.amount ? ' $' + Number(l.amount).toFixed(2) : '') + '</span>' : '<span class="err">' + esc(l.error || 'Not bought') + '</span>') + '</td></tr>';
+  }).join('');
+  $('modal').innerHTML = lbHead(ok.length + ' label' + (ok.length === 1 ? '' : 's') + ' bought' + (bad.length ? ' · ' + bad.length + ' failed' : '') + ' — sending to the Zebra…') +
+    '<div class="mb"><table class="ci lbt"><tbody>' + rows + '</tbody></table>' + (bad.length ? '<div class="lbwarn">The failed ones were NOT charged. Buy them in Shippo or try this again.</div>' : '') + '</div>' +
+    '<div class="mf"><span class="err" id="lbErr"></span><span class="sp"></span><button class="btn gh" onclick="closeAll()">Done</button>' +
+    '<a class="lblink" href="' + esc(LB.shippoUrl) + '" target="_blank">Open in Shippo</a>' +
+    (ok.length ? '<button class="btn pri" id="lbPrint" onclick="lbZebra()" disabled>Printing…</button>' : '') + '</div>';
+}
+// straight to the Zebra (12/17/26). Two ways, whichever this computer has:
+//  1) HDPC print helper (127.0.0.1:9123)   2) Zebra Browser Print (Zebra's own app, 127.0.0.1:9100 / https 9101)
+var ZB = null;   // {kind:'hdpc'} or {kind:'bp', base, dev}
+function zbFind(cb) {
+  if (ZB) return cb(ZB);
+  var done = false, finish = function (z) { if (done) return; done = true; ZB = z; cb(z); };
+  var to = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };
+  fetch('http://127.0.0.1:9123/ping', { signal: to(2500) }).then(function (r) { return r.json(); }).then(function (j) {
+    if (j.ok) finish({ kind: 'hdpc', name: j.printer }); else tryBP();
+  }).catch(tryBP);
+  function tryBP() {
+    var bases = ['http://127.0.0.1:9100', 'https://127.0.0.1:9101'], i = 0;
+    (function next() {
+      if (i >= bases.length) return finish(null);
+      var base = bases[i++];
+      fetch(base + '/default?type=printer', { signal: to(3000) }).then(function (r) { return r.text(); }).then(function (t) {
+        var dev = null; try { dev = JSON.parse(t); } catch (e) {}
+        if (dev && dev.name) finish({ kind: 'bp', base: base, dev: dev, name: dev.name }); else next();
+      }).catch(next);
+    })();
+  }
+}
+function zbStatus() {
+  var z = $('lbZ'); if (z) z.textContent = 'Zebra: checking…';
+  ZB = null;
+  zbFind(function (x) {
+    var z = $('lbZ'); if (!z) return;
+    z.innerHTML = x ? '🖨 ' + esc(x.name) + ' ready' : '<span class="err">No Zebra found on this computer (Zebra Browser Print not running / not allowed)</span>';
+  });
+}
+function lbReprint(a) {
+  var lab0 = a.textContent; a.textContent = 'Getting labels…';
+  run('appLabelReprint', [LB.n], function (r) {
+    var zpl = (r.zpl || []).filter(function (z) { return z && /\^XA/.test(z); });
+    if (!zpl.length) { a.textContent = lab0; $('lbErr').textContent = 'No Zebra labels bought on #' + LB.n + ' yet' + (r.other ? ' (' + r.other + ' older PDF label' + (r.other > 1 ? 's' : '') + ' — print those from Shippo)' : '') + '.'; return; }
+    a.textContent = lab0;
+    LB.bought = { zpl: zpl }; $('lbErr').textContent = 'Printing ' + zpl.length + ' label' + (zpl.length > 1 ? 's' : '') + '…';
+    lbZebraTo(function (t) { $('lbErr').textContent = t; });
+  }, function (er) { a.textContent = lab0; $('lbErr').textContent = er && er.message || String(er); });
+}
+function lbZebra() { lbZebraTo(null); }
+// one-time: GK420d was in EPL mode (printed ZPL as gibberish). SGD command works in any mode; switches it to ZPL for good.
+function zbFixLang(a) {
+  var t0 = a.textContent; a.textContent = 'Sending…';
+  ZB = null;
+  zbFind(function (x) {
+    if (!x) { a.textContent = t0; $('lbErr').textContent = 'No Zebra found on this computer.'; return; }
+    var cmd = '! U1 setvar "device.languages" "zpl"\r\n';
+    var p = x.kind === 'hdpc'
+      ? fetch('http://127.0.0.1:9123/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labels: ['^XA^XZ\r\n' + cmd] }) })
+      : fetch(x.base + '/write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ device: x.dev, data: cmd }) });
+    p.then(function () { a.textContent = 'Printer switched to ZPL ✓'; $('lbErr').textContent = 'Done. Now hit Print again / Reprint.'; })
+     .catch(function (e) { a.textContent = t0; $('lbErr').textContent = 'Couldn\'t send: ' + (e && e.message || e); });
+  });
+}
+function lbZebraTo(sayTo) {
+  var b = $('lbPrint'), zpl = ((LB.bought && LB.bought.zpl) || []).filter(function (z) { return z && /\^XA/.test(z); });
+  var sub = $('lbSub'), say = sayTo || function (t) { if (sub) sub.textContent = t; };
+  var fail = function (m) { say('Labels ARE bought, but printing failed: ' + m + ' — print from Shippo or try again.'); if (b) { b.disabled = false; b.textContent = 'Try print again'; } ZB = null; };
+  if (b) { b.disabled = true; b.textContent = 'Printing…'; }
+  if (!zpl.length) return fail('no Zebra file came back');
+  zbFind(function (x) {
+    if (!x) return fail('no Zebra found on this computer');
+    var p;
+    if (x.kind === 'hdpc') {
+      p = fetch('http://127.0.0.1:9123/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labels: zpl }) })
+        .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error || 'printer error'); });
+    } else {   // Zebra Browser Print: one /write per label (text/plain = no preflight)
+      p = zpl.reduce(function (chain, z) {
+        return chain.then(function () {
+          return fetch(x.base + '/write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ device: x.dev, data: z }) })
+            .then(function (r) { if (!r.ok) throw new Error('Browser Print HTTP ' + r.status); });
+        });
+      }, Promise.resolve());
+    }
+    p.then(function () {
+      say(zpl.length + ' label' + (zpl.length === 1 ? '' : 's') + ' sent to ' + x.name + '.');
+      if (b) { b.disabled = false; b.textContent = 'Print again'; }
+    }).catch(function (e) { fail(e && e.message || String(e)); });
+  });
 }
 
 // poll crew questions every 10 s so new ones show up right away (12/16/26)
@@ -1306,7 +1502,7 @@ function renderOrdList() {
   });
   $('orows').innerHTML = rows.map(function (x) {
     var o = x.o, nw = isNew(o), sub = [o.shipBy ? 'Ship by ' + o.shipBy : '', dec(o.notes), dec(o.addl)].filter(function (s) { return String(s).trim(); }).join(' · ');
-    return '<tr data-oo="' + x.i + '" class="' + (o.perf ? 'isperf' : nw ? 'isnew' : '') + '"><td class="c-dt num z">' + esc(o.date) + '</td><td class="c-no num"><input type="checkbox" class="ck" data-ck="' + x.i + '"' + (SEL[idk(o)] ? ' checked' : '') + '>' + (o.order ? '<a class="shipno" data-ship="' + esc(o.order) + '" title="Open in Shippo">#' + esc(o.order) + '</a>' : '#') + '</td><td class="c-cu">' + esc(o.customer) + '</td><td class="c-qt num">' + esc(o.qty) + '</td>' +
+    return '<tr data-oo="' + x.i + '" class="' + (o.perf ? 'isperf' : nw ? 'isnew' : '') + '"><td class="c-dt num z">' + esc(o.date) + bizTag(o.date) + '</td><td class="c-no num"><input type="checkbox" class="ck" data-ck="' + x.i + '"' + (SEL[idk(o)] ? ' checked' : '') + '>' + (o.order ? '<a class="shipno" data-ship="' + esc(o.order) + '" title="Make Shippo labels">#' + esc(o.order) + '</a>' : '#') + '</td><td class="c-cu">' + esc(o.customer) + '</td><td class="c-qt num">' + esc(o.qty) + '</td>' +
       '<td class="c-hd"><div class="hd">' + (crewQsFor(o).some(function (q) { return !q.answer; }) ? '<span class="cqtag">❓ CREW Q</span>' : crewQsFor(o).length ? '<span class="cqtag ok" title="' + esc(crewQsFor(o).map(function (q) { return 'Q: ' + q.question + '  A: ' + q.answer; }).join('  |  ')) + '">💬 ANSWERED</span>' : '') + (o.perf ? '<span class="tag perf">⚡ PERF</span>' : nw ? '<span class="tag new">NEW</span>' : '') + esc(dec(o.heads)) + '</div>' + (sub ? '<span class="sub">' + esc(sub.length > 220 ? sub.slice(0, 220) + '…' : sub) + '</span>' : '') + '</td>' +
       '<td class="c-st">' + statusSelect(o, x.i) + dnjHtml(o) + '</td><td class="c-bd">' + esc(o.builder) + '</td></tr>';
   }).join('') || '<tr><td colspan="7"><div class="empty-state">No orders match.</div></td></tr>';
