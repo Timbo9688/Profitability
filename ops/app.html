@@ -401,10 +401,12 @@ tr.isperf td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .match{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;gap:10px}
 .match:last-child{border:0}
 .bdays{opacity:.6;font-weight:600}
+.bdm{display:none;font-weight:500;opacity:.75;font-size:.92em}
 @media (max-width:760px){
   .ot tbody tr:not(.grp){grid-template-columns:1fr auto}
   .ot td.c-dt,.ot td.c-qt{display:none}
   .ot td.c-cu{grid-column:1;font-weight:600}
+  .ot td.c-cu .bdm{display:inline}
   .ot td.c-st{grid-column:2;grid-row:1 / span 2;align-self:start}
   .ot td.c-hd{grid-column:1 / -1;min-width:0}
   .ot td.c-bd{grid-column:1 / -1;color:var(--t3);font-size:12px}
@@ -994,7 +996,16 @@ function drawNoRows() {
   }).join('');
   noTot();
 }
-function bizDays(ds) { var m = String(ds || '').match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (!m) return null; var n = new Date(), y = m[3] ? +m[3] : n.getFullYear(); if (y < 100) y += 2000; var d = new Date(y, m[1] - 1, +m[2]); if (!m[3] && d > n) d.setFullYear(y - 1); var t = new Date(n.getFullYear(), n.getMonth(), n.getDate()), c = 0; if (d >= t) return 0; d.setDate(d.getDate() + 1); while (d <= t) { var w = d.getDay(); if (w && w < 6) c++; d.setDate(d.getDate() + 1); } return c; }
+function isHoliday(d) { var y = d.getFullYear(), m = d.getMonth(), dd = d.getDate(), w = d.getDay(), k = m + '/' + dd;
+  function nth(mo, wd, n) { var x = new Date(y, mo, 1); x.setDate(1 + (wd - x.getDay() + 7) % 7 + (n - 1) * 7); return x.getDate(); }
+  function lastMon(mo) { var x = new Date(y, mo + 1, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.getDate(); }
+  function fixed(mo, day) { var x = new Date(y, mo, day), xw = x.getDay(); if (xw === 6) x.setDate(day - 1); else if (xw === 0) x.setDate(day + 1); return x.getMonth() === m && x.getDate() === dd; }
+  if (fixed(0, 1) || fixed(6, 4) || fixed(11, 25) || (m === 11 && dd === 31 && w === 5)) return true;
+  if (m === 4 && dd === lastMon(4)) return true;
+  if (m === 8 && dd === nth(8, 1, 1)) return true;
+  if (m === 10 && (dd === nth(10, 4, 4) || dd === nth(10, 4, 4) + 1)) return true;
+  return false; }
+function bizDays(ds) { var m = String(ds || '').match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (!m) return null; var n = new Date(), y = m[3] ? +m[3] : n.getFullYear(); if (y < 100) y += 2000; var d = new Date(y, m[1] - 1, +m[2]); if (!m[3] && d > n) d.setFullYear(y - 1); var t = new Date(n.getFullYear(), n.getMonth(), n.getDate()), c = 0; if (d >= t) return 0; d.setDate(d.getDate() + 1); while (d <= t) { var w = d.getDay(); if (w && w < 6 && !isHoliday(d)) c++; d.setDate(d.getDate() + 1); } return c; }
 function bizTag(ds) { var b = bizDays(ds); return b === null ? '' : ' <span class="bdays" title="Business days since ordered (order day not counted)">(' + b + ')</span>'; }
 function today() { var d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function orderName(v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return !v || /\d/.test(v) ? v : v + ' ' + today(); }
@@ -1502,7 +1513,7 @@ function renderOrdList() {
   });
   $('orows').innerHTML = rows.map(function (x) {
     var o = x.o, nw = isNew(o), sub = [o.shipBy ? 'Ship by ' + o.shipBy : '', dec(o.notes), dec(o.addl)].filter(function (s) { return String(s).trim(); }).join(' · ');
-    return '<tr data-oo="' + x.i + '" class="' + (o.perf ? 'isperf' : nw ? 'isnew' : '') + '"><td class="c-dt num z">' + esc(o.date) + bizTag(o.date) + '</td><td class="c-no num"><input type="checkbox" class="ck" data-ck="' + x.i + '"' + (SEL[idk(o)] ? ' checked' : '') + '>' + (o.order ? '<a class="shipno" data-ship="' + esc(o.order) + '" title="Make Shippo labels">#' + esc(o.order) + '</a>' : '#') + '</td><td class="c-cu">' + esc(o.customer) + '</td><td class="c-qt num">' + esc(o.qty) + '</td>' +
+    return '<tr data-oo="' + x.i + '" class="' + (o.perf ? 'isperf' : nw ? 'isnew' : '') + '"><td class="c-dt num z">' + esc(o.date) + bizTag(o.date) + '</td><td class="c-no num"><input type="checkbox" class="ck" data-ck="' + x.i + '"' + (SEL[idk(o)] ? ' checked' : '') + '>' + (o.order ? '<a class="shipno" data-ship="' + esc(o.order) + '" title="Make Shippo labels">#' + esc(o.order) + '</a>' : '#') + '</td><td class="c-cu">' + esc(o.customer) + (o.date ? '<span class="bdm"> · ' + esc(String(o.date).replace(/\/\d{2,4}$/, '')) + bizTag(o.date) + '</span>' : '') + '</td><td class="c-qt num">' + esc(o.qty) + '</td>' +
       '<td class="c-hd"><div class="hd">' + (crewQsFor(o).some(function (q) { return !q.answer; }) ? '<span class="cqtag">❓ CREW Q</span>' : crewQsFor(o).length ? '<span class="cqtag ok" title="' + esc(crewQsFor(o).map(function (q) { return 'Q: ' + q.question + '  A: ' + q.answer; }).join('  |  ')) + '">💬 ANSWERED</span>' : '') + (o.perf ? '<span class="tag perf">⚡ PERF</span>' : nw ? '<span class="tag new">NEW</span>' : '') + esc(dec(o.heads)) + '</div>' + (sub ? '<span class="sub">' + esc(sub.length > 220 ? sub.slice(0, 220) + '…' : sub) + '</span>' : '') + '</td>' +
       '<td class="c-st">' + statusSelect(o, x.i) + dnjHtml(o) + '</td><td class="c-bd">' + esc(o.builder) + '</td></tr>';
   }).join('') || '<tr><td colspan="7"><div class="empty-state">No orders match.</div></td></tr>';
