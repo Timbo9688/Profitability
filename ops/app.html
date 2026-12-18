@@ -1243,8 +1243,8 @@ function lbForm() {
     '<div class="mb"><div class="lbrow" style="margin-top:14px"><div class="field" style="margin:0"><label>Return labels?</label><div class="lbyn">' +
     '<button class="btn ' + (LB.ret === 1 ? 'pri' : 'gh') + '" id="lbY" onclick="lbSetRet(1)">Yes</button><button class="btn ' + (LB.ret === 0 ? 'pri' : 'gh') + '" id="lbN" onclick="lbSetRet(0)">No</button></div></div>' +
     inp('Heads', 'lbH', LB.heads, 70) +
-    '<div class="field" style="margin:0"><label>Box</label><select id="lbBox" onchange="lbPickBox()" style="width:150px"><option value="">Custom</option>' +
-    BOXES.map(function (b, i) { return '<option value="' + i + '">' + esc(b.n) + ' (' + b.d.join('×') + ')</option>'; }).join('') + '</select></div>' +
+    '<div class="field" style="margin:0"><label>Box</label><select id="lbBox" onchange="lbPickBox()" style="width:110px"><option value="">Custom</option>' +
+    BOXES.map(function (b, i) { return '<option value="' + i + '">' + esc(b.n) + '</option>'; }).join('') + '</select></div>' +
     inp('Box L', 'lbL', '') + inp('W', 'lbW', '') + inp('H', 'lbHt', '') + inp('Lb per box', 'lbLb', '') + inp('Insurance $ per box', 'lbI', '', 130).replace('oninput="lbChanged()"', 'oninput="LB.insTyped=1;lbChanged()"') + '</div>' +
     '<div id="lbRates"><p class="lbnote">Fill in the box, weight and insurance — rates from both UPS accounts load here.</p></div></div>' +
     '<div class="mf"><span class="err" id="lbErr"></span><span class="sp"></span><span class="lbsm" id="lbZ">Zebra: checking…</span><a class="lblink" href="#" onclick="lbReprint(this);return false">Reprint bought labels</a><a class="lblink" href="#" onclick="zbFixLang(this);return false" title="Use once if the Zebra prints gibberish">Printer printing gibberish? Fix it</a><a class="lblink" href="#" onclick="lbOldShippo();return false">Just open in Shippo</a>' +
