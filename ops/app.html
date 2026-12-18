@@ -212,6 +212,10 @@ tr.grp:hover{background:none}
 .mbx.info{border-color:var(--line);background:rgba(255,255,255,.03)}
 .mbx .h{font-weight:650;color:#ffd27a;font-size:11px;letter-spacing:.04em;text-transform:uppercase}.mbx.info .h{color:var(--t3)}
 .mbx .q{color:var(--t3);font-style:italic}
+.mbx .hint{color:var(--t2);font-size:12px}.mbx .ubx{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.mbx.eta{border-color:rgba(80,160,255,.45);background:rgba(80,160,255,.08)}.mbx.eta .h{color:#8cc4ff}textarea.eta-in{min-height:120px;font-size:13px}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.undobar{grid-column:1/-1;display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px solid var(--line2);background:var(--s2);border-radius:12px;padding:10px 14px;font-size:13px;color:var(--t1)}.undobar span{color:var(--t3);font-size:12px}
 .mbx .ch{display:flex;gap:8px;align-items:flex-start}.mbx .ch>div{flex:1}.mbx .ch.undone>div{opacity:.45;text-decoration:line-through}
 .mail-in{width:100%;background:var(--s2);border:1px solid var(--line2);border-radius:10px;color:var(--t1);padding:10px 12px;font:inherit;font-size:13.5px}
 textarea.mail-in{min-height:260px;resize:vertical;line-height:1.5}
@@ -828,7 +832,8 @@ function renderInc() {
       mi.html + '<div class="acts"><button class="btn blue" data-ci="' + i + '">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Check in</button><button class="btn gh" data-eo="' + i + '">Edit</button>' + mi.btn + '</div></div>';
   });
   h.push('<div class="card new" onclick="openNew()"><div class="plus">+</div><div style="font-weight:600;color:var(--t1)">New vendor order</div><div style="font-size:12px">' + D.freeSlots + ' open slot' + (D.freeSlots === 1 ? '' : 's') + ' on the sheet</div></div>');
-  $('orders').innerHTML = h.join('');
+  var u = D.undo, ub = u ? '<div class="undobar"><div><b>Last change:</b> ' + (u.kind === 'cancel' ? 'cancelled' : 'edited') + ' "' + esc(u.header) + '" ' + esc(ago(u.at)) + '<br><span>Undo will ' + esc(u.text) + '.</span></div><button class="btn gh" data-ou="' + esc(u.id) + '">Undo</button></div>' : '';
+  $('orders').innerHTML = ub + h.join('');
 }
 
 /* email the vendor + what Claude did with the replies */
@@ -843,10 +848,11 @@ function mailBits(o, i) {
   var ch = (m.changes || []).filter(function (c) { return !c.seen; }), fl = m.flags || [];
   if (ch.length) {
     out.flag = ch.some(function (c) { return !c.undone; });
-    h += '<div class="mbx"><div class="h">Changed by Claude · from ' + esc(m.who) + '\'s email</div>' + ch.map(function (c) {
+    h += '<div class="mbx"><div class="h">Changed by Claude · from ' + esc(m.who) + '\'s email</div><div class="hint">Already done on the sheet — nothing you need to do. Only hit Undo if Claude read the email wrong.</div>' + ch.map(function (c) {
       return '<div class="ch' + (c.undone ? ' undone' : '') + '"><div><b>' + esc(c.item) + ': ' + c.from + ' → ' + c.to + '</b>' + (c.bo ? ' <span style="color:var(--t3)">(' + c.bo + ' moved to ' + esc(c.boHeader) + ')</span>' : '') +
         '<br>' + esc(c.reason) + (c.quote ? '<div class="q">“' + esc(c.quote) + '”</div>' : '') + '<div style="color:var(--t3);font-size:11px">' + esc(ago(c.at)) + '</div></div>' +
-        (c.undone ? '<span style="font-size:11px;color:var(--t3)">undone</span>' : '<button class="lk" data-mu="' + esc(m.thread + '|' + c.id) + '">Undo</button>') + '</div>';
+        (c.undone ? '<span class="ubx"><span style="font-size:11px;color:var(--t3)">undone — order shows ' + c.from + ' again</span><button class="lk" data-mredo="' + esc(m.thread + '|' + c.id) + '" title="Put Claude\'s change back: ' + esc(c.item) + ' ' + c.from + ' → ' + c.to + '">Redo (back to ' + c.to + ')</button></span>'
+          : '<button class="lk" data-mu="' + esc(m.thread + '|' + c.id) + '" title="Claude read it wrong? Puts ' + esc(c.item) + ' back to ' + c.from + ' on the order">Undo (back to ' + c.from + ')</button>') + '</div>';
     }).join('') + '</div>';
   }
   if (fl.length) {
@@ -855,7 +861,14 @@ function mailBits(o, i) {
       return '<div>' + esc(f.text) + (f.quote && f.need ? '<div class="q">“' + esc(f.quote) + '”</div>' : '') + (f.inv && f.need ? ' <button class="lk" data-mri="' + esc(m.thread) + '">Re-check invoice</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
-  if (ch.length || fl.length) h += '<div style="text-align:right"><button class="lk" data-mseen="' + esc(m.thread) + '">Got it — clear</button></div>';
+  if (m.etaAsk) {
+    out.flag = true;
+    h += '<div class="mbx eta"><div class="h">Ask ' + esc(m.who) + ' when it\'s back?</div><div class="hint">' + esc(m.who) + ' is out of: <b>' + esc(m.etaAsk.items.join(', ')) + '</b>. This reply goes in the same email thread from your tim@ Gmail — read it, change it if you want, then Send. When he answers with a date I put it in Notes on the sheet (e.g. "Cific out — back ~1/15").</div>' +
+      '<textarea class="mail-in eta-in" id="eta-' + esc(m.thread) + '">' + esc(m.etaAsk.draft) + '</textarea>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="lk" data-mskip="' + esc(m.thread) + '">Don\'t ask</button><button class="btn pri sm" data-meta="' + esc(m.thread) + '">Send to ' + esc(m.who) + '</button></div></div>';
+  }
+  if ((m.waiting || []).length) h += '<div class="trk">Waiting on ' + esc(m.who) + ' for a restock date: ' + esc(m.waiting.join(', ')) + '</div>';
+  if (ch.length || fl.length) h += '<div style="text-align:right"><button class="lk" data-mseen="' + esc(m.thread) + '" title="Hides these notes from the card. Doesn\'t change the order.">Got it — hide these notes</button></div>';
   out.html = h; return out;
 }
 function ago(ms) { if (!ms) return ''; var d = (Date.now() - ms) / 6e4; if (d < 1) return 'just now'; if (d < 60) return Math.round(d) + ' min ago'; if (d < 1440) return Math.round(d / 60) + ' h ago'; var t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate(); }
@@ -899,6 +912,12 @@ function openItem(name) {
     '<div class="sec"><h4>Value</h4><div class="kv"><span>Unit cost</span><b class="num">' + (it.cost ? '$' + it.cost.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—') + '</b></div><div class="kv"><span>On-hand value</span><b class="num">' + money(Math.max(0, it.onHand) * it.cost) + '</b></div></div>' +
     '<div class="sec"><h4>Inbound</h4>' + (it.orders.length ? it.orders.map(function (o) { return '<div class="kv"><span>' + esc(o.header) + '</span><b class="num inc">+' + o.qty + '</b></div>'; }).join('') : '<div class="kv"><span>Nothing on order</span></div>') + '</div>' +
     '<div class="sec"><h4>Recent activity · 7 days</h4>' + (acts.length ? '<div class="panel tl">' + acts.map(evRow).join('') + '</div>' : '<div class="kv"><span>No changes</span></div>') + '</div>' +
+    '<div class="sec" id="adjSec"><h4>Adjust on hand</h4><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+      '<select id="adjM" onchange="adjPrev()" style="padding:10px 12px;background:var(--s2);border:1px solid var(--line2);border-radius:10px;color:var(--t1);font:inherit"><option value="add">Add</option><option value="remove">Remove</option><option value="set">Set to</option></select>' +
+      '<input id="adjQ" type="number" min="0" step="1" inputmode="numeric" placeholder="Qty" oninput="adjPrev()" style="width:90px;padding:10px 12px;background:var(--s2);border:1px solid var(--line2);border-radius:10px;color:var(--t1);font:inherit">' +
+      '<span id="adjAfter" style="font-size:13px;color:var(--t2)">On hand now ' + n(it.onHand) + '</span></div>' +
+      '<input id="adjR" placeholder="Reason (required) — e.g. recount, found on shelf, damaged" autocomplete="off" style="width:100%;margin-top:8px;padding:10px 12px;background:var(--s2);border:1px solid var(--line2);border-radius:10px;color:var(--t1);font:inherit;box-sizing:border-box">' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="err" id="adjErr" style="flex:1"></span><button class="btn pri" id="adjGo" data-was="' + it.onHand + '" data-item="' + esc(it.name) + '" onclick="saveAdjust(this)">Save</button></div></div>' +
     '<div style="display:flex;gap:8px"><button class="btn pri" data-om="' + esc(it.name) + '">Order more</button><a class="btn gh" target="_blank" href="' + esc(D.sheetUrl) + '" style="text-decoration:none">Edit in sheet</a></div></div>';
   $('drawer').classList.add('on'); $('scrim').classList.add('on'); modalOpen = true;
 }
@@ -924,6 +943,22 @@ function saveAddOrder(btn, force) {
     if (r && r.duplicate) { btn.disabled = false; btn.textContent = 'Add it anyway'; btn.onclick = function () { saveAddOrder(btn, true); }; $('aoErr').textContent = '#' + o.order + ' is already on the board (row ' + r.row + ').'; return; }
     closeAll(); toast(o.customer.trim() + ' added to the board'); loadOrders();
   }, function (er) { btn.disabled = false; btn.textContent = 'Add to board'; $('aoErr').textContent = er && er.message || String(er); });
+}
+function adjPrev() {
+  var b = $('adjGo'); if (!b) return; var was = Number(b.getAttribute('data-was')) || 0, m = $('adjM').value, q = $('adjQ').value;
+  if (q === '' || !(Number(q) >= 0)) { $('adjAfter').textContent = 'On hand now ' + was; return; }
+  q = Math.floor(Number(q)); var to = m === 'add' ? was + q : m === 'remove' ? was - q : q;
+  $('adjAfter').innerHTML = 'On hand ' + was + ' → <b' + (to < 0 ? ' style="color:var(--critt)"' : '') + '>' + to + '</b>';
+}
+function saveAdjust(btn) {
+  var item = btn.getAttribute('data-item'), was = Number(btn.getAttribute('data-was')) || 0, m = $('adjM').value, q = $('adjQ').value, why = $('adjR').value.trim();
+  if (q === '' || !(Number(q) >= 0) || Number(q) !== Math.floor(Number(q))) { $('adjErr').textContent = 'Enter a whole number.'; return; }
+  if (m !== 'set' && !Number(q)) { $('adjErr').textContent = 'Qty must be more than 0.'; return; }
+  if (!why) { $('adjErr').textContent = 'Give a reason.'; return; }
+  btn.disabled = true; btn.textContent = 'Saving…'; $('adjErr').textContent = '';
+  run('appAdjustOnHand', [item, m, Number(q), was, why], function (r) {
+    closeAll(); toast(r.to === r.was ? 'No change — on hand already ' + r.to : r.item + ': on hand ' + r.was + ' → ' + r.to); load(true);
+  }, function (er) { btn.disabled = false; btn.textContent = 'Save'; $('adjErr').textContent = er && er.message || String(er); });
 }
 function closeAll() { $('drawer').classList.remove('on'); $('modal').classList.remove('on'); $('scrim').classList.remove('on'); modalOpen = false; }
 
@@ -1062,7 +1097,7 @@ function noSubmit() {
     if (!err && !lines.length) err = 'An order needs at least one head. To drop the whole order, use Cancel order.';
     if (err) { $('noErr').textContent = err; return; }
     b.disabled = true; b.textContent = 'Saving…';
-    return run('appEditOrder', [NO.edit, v, lines], function () { closeAll(); toast('Order "' + v + '" updated'); load(true); }, fail);
+    return run('appEditOrder', [NO.edit, v, lines], function () { closeAll(); toast('Order "' + v + '" updated — Undo is at the top of this page if that was a mistake.'); load(true); }, fail);
   }
   var gs = noGroups();
   if (!err && !gs.length) err = 'Add at least one head with a quantity.';
@@ -1078,7 +1113,7 @@ function noSubmit() {
 function noCancelOrder(btn) {
   if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to cancel the whole order'; return; }
   btn.disabled = true; btn.textContent = 'Cancelling…';
-  run('appCancelOrder', [NO.edit], function () { closeAll(); toast('Order "' + NO.edit + '" cancelled'); load(true); },
+  run('appCancelOrder', [NO.edit], function () { closeAll(); toast('Order "' + NO.edit + '" cancelled — Undo is at the top of this page if that was a mistake.'); load(true); },
     function (e) { btn.disabled = false; btn.textContent = 'Cancel order'; delete btn.dataset.sure; $('noErr').textContent = e && e.message || String(e); });
 }
 
@@ -1680,7 +1715,7 @@ function setNav() { setTimeout(function () { if (typeof bulkBar === 'function' &
 var tt; function toast(m, bad) { var t = $('toast'); t.textContent = m; t.className = 'toast on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(function () { t.className = 'toast' + (bad ? ' bad' : ''); }, bad ? 6000 : 2600); }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mc],[data-mseen],[data-mri],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
+  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mredo],[data-meta],[data-mskip],[data-ou],[data-mc],[data-mseen],[data-mri],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
   if (!t) return;
   if (t.dataset.cqx) {
     if (!t.classList.contains('arm')) { t.classList.add('arm'); t.textContent = 'Delete?'; setTimeout(function () { t.classList.remove('arm'); t.textContent = '✕'; }, 4000); return; }
@@ -1705,6 +1740,10 @@ document.addEventListener('click', function (e) {
   if (t.dataset.mu) { t.disabled = true; t.textContent = 'Undoing…'; var mu = t.dataset.mu.split('|'); return run('appMailUndo', [mu[0], mu[1]], function () { toast('Undone — the order is back the way it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Undo'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mri) { t.textContent = 'Re-checking…'; return run('appMailRecheckInvoice', [t.dataset.mri], function () { toast('Invoice re-checked.'); load(true); }, function (er) { t.textContent = 'Re-check invoice'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mseen) return run('appMailSeen', [t.dataset.mseen], function () { load(true); });
+  if (t.dataset.mredo) { t.disabled = true; t.textContent = 'Redoing…'; var mr = t.dataset.mredo.split('|'); return run('appMailRedo', [mr[0], mr[1]], function () { toast('Redone — Claude\'s change is back on the order.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Redo'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.meta) { var ta = document.getElementById('eta-' + t.dataset.meta); t.disabled = true; t.textContent = 'Sending…'; return run('appMailAskEta', [t.dataset.meta, ta ? ta.value : ''], function (r) { toast('Sent to ' + r.to + '. I\'ll put the date on the sheet when he answers.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Send'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.mskip) return run('appMailSkipEta', [t.dataset.mskip], function () { load(true); });
+  if (t.dataset.ou) { t.disabled = true; t.textContent = 'Undoing…'; return run('appUndoOrder', [t.dataset.ou], function (r) { toast('Undone — "' + r.header + '" is back the way it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Undo'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mc) { t.textContent = 'Checking…'; return run('appMailCheck', [], function (x) { toast(x === 'busy' ? 'Already checking — give it a minute.' : 'Email checked.'); load(true); }); }
   if (t.dataset.tg) { TARGET = +t.dataset.tg; FSEL = {}; return renderFc(); }
   if (t.dataset.ff) { ffilt = t.dataset.ff; return renderFc(); }
@@ -1728,7 +1767,7 @@ document.addEventListener('click', function (e) {
   else if (ds.ord != null) { CI = { i: +ds.ord, q: {}, c: {} }; drawCheckIn(); }
   else if (ds.dq != null) { var l = D.orders[CI.i].lines[+ds.dq]; CI.q[l.item] = Math.max(0, (CI.q[l.item] | 0) + (+ds.d)); drawCheckIn(); }
   else if (ds.c != null) { var l2 = D.orders[CI.i].lines[+ds.c]; CI.c[l2.item] = !CI.c[l2.item]; drawCheckIn(); }
-  else if (ds.nq != null) { var r = NO.rows[+ds.nq]; r.qty = Math.max(1, (r.qty | 0) + (+ds.d)); drawNoRows(); }
+  else if (ds.nq != null) { var r = NO.rows[+ds.nq]; r.qty = Math.max(0, (r.qty | 0) + (+ds.d)); drawNoRows(); }
   else if (ds.nr != null) { NO.rows.splice(+ds.nr, 1); if (!NO.rows.length) NO.rows.push({ item: '', qty: 1, vendor: '', auto: true }); drawNoRows(); }
 });
 document.addEventListener('input', function (e) {
