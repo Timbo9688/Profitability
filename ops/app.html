@@ -1224,7 +1224,12 @@ function openShippo(t) {
   run('appLabelBoxes', [n], function (b) {
     if (LB !== me || !b || !b.ok) return;
     var set = function (id, v) { var x = $(id); if (x && x.value === '' && v != null) x.value = v; };
+    if ($('lbL') && $('lbL').value === '' && b.l != null) {   // snap the website size to the closest Action box (24x11x9 -> Medium)
+      var bx = lbClosest(b.l, b.w, b.h);
+      if (bx) { b.l = bx.d[0]; b.w = bx.d[1]; b.h = bx.d[2]; }
+    }
     set('lbL', b.l); set('lbW', b.w); set('lbHt', b.h); set('lbLb', b.lb);
+    lbSyncBox();
     LB.sold = b.sold || 0; lbInsFill();
     lbChanged();
   }, function () {});
@@ -1237,10 +1242,47 @@ function lbForm() {
   $('modal').innerHTML = lbHead(esc(LB.headsTxt) || 'UPS Ground labels') +
     '<div class="mb"><div class="lbrow" style="margin-top:14px"><div class="field" style="margin:0"><label>Return labels?</label><div class="lbyn">' +
     '<button class="btn ' + (LB.ret === 1 ? 'pri' : 'gh') + '" id="lbY" onclick="lbSetRet(1)">Yes</button><button class="btn ' + (LB.ret === 0 ? 'pri' : 'gh') + '" id="lbN" onclick="lbSetRet(0)">No</button></div></div>' +
-    inp('Heads', 'lbH', LB.heads, 70) + inp('Box L', 'lbL', '') + inp('W', 'lbW', '') + inp('H', 'lbHt', '') + inp('Lb per box', 'lbLb', '') + inp('Insurance $ per box', 'lbI', '', 130).replace('oninput="lbChanged()"', 'oninput="LB.insTyped=1;lbChanged()"') + '</div>' +
+    inp('Heads', 'lbH', LB.heads, 70) +
+    '<div class="field" style="margin:0"><label>Box</label><select id="lbBox" onchange="lbPickBox()" style="width:150px"><option value="">Custom</option>' +
+    BOXES.map(function (b, i) { return '<option value="' + i + '">' + esc(b.n) + ' (' + b.d.join('×') + ')</option>'; }).join('') + '</select></div>' +
+    inp('Box L', 'lbL', '') + inp('W', 'lbW', '') + inp('H', 'lbHt', '') + inp('Lb per box', 'lbLb', '') + inp('Insurance $ per box', 'lbI', '', 130).replace('oninput="lbChanged()"', 'oninput="LB.insTyped=1;lbChanged()"') + '</div>' +
     '<div id="lbRates"><p class="lbnote">Fill in the box, weight and insurance — rates from both UPS accounts load here.</p></div></div>' +
     '<div class="mf"><span class="err" id="lbErr"></span><span class="sp"></span><span class="lbsm" id="lbZ">Zebra: checking…</span><a class="lblink" href="#" onclick="lbReprint(this);return false">Reprint bought labels</a><a class="lblink" href="#" onclick="zbFixLang(this);return false" title="Use once if the Zebra prints gibberish">Printer printing gibberish? Fix it</a><a class="lblink" href="#" onclick="lbOldShippo();return false">Just open in Shippo</a>' +
     '<button class="btn pri" id="lbGo" onclick="lbBuy(this)" disabled>Buy</button></div>';
+}
+// Action Specialty Packaging boxes (12/18/26, from their invoices + Cody's Feb quote). Old 24x10.25x9 Medium is gone.
+var BOXES = [
+  { n: 'X-Small', d: [20, 10.25, 7.5] },
+  { n: 'Small', d: [24, 10.5, 6.5] },
+  { n: 'Medium', d: [24, 13, 10] },
+  { n: 'Large', d: [30, 10.5, 9] },
+  { n: 'X-Large', d: [34.5, 17.75, 10] },
+  { n: 'Double', d: [24, 10.5, 16] },
+  { n: 'Flat', d: [20, 20, 4] }
+];
+// closest named box to L/W/H (any order); null if nothing is within ~4" on every side
+function lbClosest(l, w, h) {
+  var a = [+l, +w, +h].sort(function (x, y) { return y - x; }), best = null, bd = 1e9;
+  if (!(a[2] > 0)) return null;
+  BOXES.forEach(function (b) {
+    var s = b.d.slice().sort(function (x, y) { return y - x; }), d = 0, mx = 0;
+    for (var i = 0; i < 3; i++) { var e = Math.abs(s[i] - a[i]); d += e * e; mx = Math.max(mx, e); }
+    if (mx <= 4 && d < bd) { bd = d; best = b; }
+  });
+  return best;
+}
+function lbPickBox() {
+  var b = BOXES[+$('lbBox').value];
+  if ($('lbBox').value === '' || !b) return;
+  $('lbL').value = b.d[0]; $('lbW').value = b.d[1]; $('lbHt').value = b.d[2];
+  lbChanged();
+}
+// dropdown shows the box whose exact size is typed in, else Custom
+function lbSyncBox() {
+  var s = $('lbBox'); if (!s) return;
+  var v = [$('lbL').value, $('lbW').value, $('lbHt').value].map(Number), k = '';
+  BOXES.forEach(function (b, i) { if (b.d[0] === v[0] && b.d[1] === v[1] && b.d[2] === v[2]) k = String(i); });
+  s.value = k;
 }
 // insurance per box = what the order sold for ÷ heads (a pair sold for $1,800 = $900 a box), unless typed over
 function lbInsFill() {
@@ -1251,7 +1293,7 @@ function lbInsFill() {
 function lbSetRet(v) { LB.ret = v; $('lbY').className = 'btn ' + (v === 1 ? 'pri' : 'gh'); $('lbN').className = 'btn ' + (v === 0 ? 'pri' : 'gh'); lbChanged(0); }
 function lbChanged(delay) {
   if (LB.buying) return;
-  lbInsFill();
+  lbInsFill(); lbSyncBox();
   clearTimeout(LBT); LB.q = null; lbBtn();
   var num = function (id) { var v = String($(id).value).replace(/[^0-9.]/g, ''); return v === '' ? NaN : Number(v); };
   var f = { heads: Math.round(num('lbH')), l: num('lbL'), w: num('lbW'), h: num('lbHt'), lb: num('lbLb'), ins: num('lbI') };
@@ -1580,15 +1622,16 @@ function openOrder(i) {
   $('drawer').innerHTML = '<div class="dh"><div style="flex:1"><div class="eyebrow">Order #' + esc(o.order) + ' · ' + esc(o.date) + ' · row ' + o.row + '</div><h2 style="margin-top:6px">' + esc(o.customer) + '</h2>' +
     '<div style="margin-top:8px;color:var(--t2)">' + (o.perf ? '<span class="tag perf">⚡ PERF</span>' : isNew(o) ? '<span class="tag new">NEW</span>' : '') + '<b class="num" style="color:var(--t1)">' + esc(o.qty) + '×</b> ' + esc(dec(o.heads)) + '</div></div><button class="ib" onclick="closeAll()">' + ICON.x + '</button></div>' +
     '<div class="db"><div class="sec"><h4>Status</h4><div class="ostat">' + opts.map(function (s) { return '<button class="s-' + sKey(s) + (s === o.status ? ' on' : '') + '" data-ost="' + esc(s) + '">' + (s ? esc(s) : 'Not started') + '</button>'; }).join('') + '</div></div>' +
-    '<div class="oform">' + fld('Notes', 'oeG', dec(o.notes), true) + fld('Ship by', 'oeH', dec(o.shipBy)) + fld('Add\'l notes', 'oeI', dec(o.addl), true) + fld('Builder', 'oeJ', dec(o.builder)) + '</div>' +
+    '<div class="oform">' + fld('Heads (title)', 'oeE', dec(o.heads), true) + fld('Notes', 'oeG', dec(o.notes), true) + fld('Ship by', 'oeH', dec(o.shipBy)) + fld('Add\'l notes', 'oeI', dec(o.addl), true) + fld('Builder', 'oeJ', dec(o.builder)) + '</div>' +
     (mt.length ? '<div class="sec"><h4>New-head stock (possible matches)</h4>' + mt.map(function (it) { return '<div class="match"><span>' + esc(it.name) + '</span><b class="num ' + (it.available < 0 ? 'neg' : it.available ? '' : 'z') + '">' + it.available + ' avail' + (it.incoming ? ' · <span class="inc">+' + it.incoming + ' incoming</span>' : '') + '</b></div>'; }).join('') + '</div>' : '') +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" data-osave="' + i + '">Save</button><a class="btn gh" target="_blank" rel="noopener" style="text-decoration:none" href="https://heavydutypartscompany.com/wp-admin/post.php?post=' + encodeURIComponent(o.order) + '&action=edit">Open in WooCommerce</a><a class="btn gh" target="_blank" style="text-decoration:none" href="' + esc(OD.sheetUrl + '&range=A' + o.row) + '">Row in sheet</a><span class="err" id="oeErr"></span></div></div>';
   $('drawer').classList.add('on'); $('scrim').classList.add('on'); modalOpen = true;
 }
 function saveOrder(btn) {
   var o = OD.orders[OE.i]; if (!o) return;
-  var want = [['F', 'status', OE.status], ['G', 'notes', $('oeG').value], ['H', 'shipBy', $('oeH').value], ['I', 'addl', $('oeI').value], ['J', 'builder', $('oeJ').value]]
+  var want = [['E', 'heads', $('oeE').value.trim()], ['F', 'status', OE.status], ['G', 'notes', $('oeG').value], ['H', 'shipBy', $('oeH').value], ['I', 'addl', $('oeI').value], ['J', 'builder', $('oeJ').value]]
     .filter(function (w) { return String(w[2]) !== (w[0] === 'F' ? String(o[w[1]]) : dec(o[w[1]])); });
+  if (!$('oeE').value.trim()) { $('oeErr').textContent = 'Heads can\'t be blank.'; return; }
   if (!want.length) { closeAll(); return; }
   btn.disabled = true; btn.textContent = 'Saving…';
   (function next(k) {
