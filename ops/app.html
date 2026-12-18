@@ -842,7 +842,7 @@ function renderInc() {
       '<div class="acts">' + (g.mail ? '<a class="btn gh" href="' + esc(g.mail) + '" target="_blank" rel="noopener">Open email</a>' : '') + '<button class="btn gh" data-pkc="' + esc(g.key) + '" title="Removes this card. Nothing on the sheet changes.">Got it — clear</button></div></div>');
   });
   h.push('<div class="card new" onclick="openNew()"><div class="plus">+</div><div style="font-weight:600;color:var(--t1)">New vendor order</div><div style="font-size:12px">' + D.freeSlots + ' open slot' + (D.freeSlots === 1 ? '' : 's') + ' on the sheet</div></div>');
-  var u = D.undo, ub = u ? '<div class="undobar"><div><b>Last change:</b> ' + (u.kind === 'cancel' ? 'cancelled' : 'edited') + ' "' + esc(u.header) + '" ' + esc(ago(u.at)) + '<br><span>Undo will ' + esc(u.text) + '.</span></div><button class="btn gh" data-ou="' + esc(u.id) + '">Undo</button></div>' : '';
+  var u = D.undo, ub = u ? '<div class="undobar"><div><b>Last change:</b> ' + (u.kind === 'cancel' ? 'cancelled' : 'edited') + ' "' + esc(u.header) + '" ' + esc(ago(u.at)) + '<br><span>Made a mistake? This button will ' + esc(u.text) + '.</span></div><button class="btn gh" data-ou="' + esc(u.id) + '">' + (u.kind === 'cancel' ? 'Bring the order back' : 'Put the order back how it was') + '</button></div>' : '';
   var pb = '<div class="pkbar"><span>Vendor shipping emails (tim@ + sales@) are checked every 10 min.</span><button class="lk" data-pkchk="1">Check now</button></div>';
   $('orders').innerHTML = ub + pb + h.join('');
 }
@@ -859,11 +859,11 @@ function mailBits(o, i) {
   var ch = (m.changes || []).filter(function (c) { return !c.seen; }), fl = m.flags || [];
   if (ch.length) {
     out.flag = ch.some(function (c) { return !c.undone; });
-    h += '<div class="mbx"><div class="h">Changed by Claude · from ' + esc(m.who) + '\'s email</div><div class="hint">Already done on the sheet — nothing you need to do. Only hit Undo if Claude read the email wrong.</div>' + ch.map(function (c) {
+    h += '<div class="mbx"><div class="h">Changed by Claude · from ' + esc(m.who) + '\'s email</div><div class="hint">Already done on the sheet — nothing you need to do. Only use the button if Claude read the email wrong.</div>' + ch.map(function (c) {
       return '<div class="ch' + (c.undone ? ' undone' : '') + '"><div><b>' + esc(c.item) + ': ' + c.from + ' → ' + c.to + '</b>' + (c.bo ? ' <span style="color:var(--t3)">(' + c.bo + ' moved to ' + esc(c.boHeader) + ')</span>' : '') +
         '<br>' + esc(c.reason) + (c.quote ? '<div class="q">“' + esc(c.quote) + '”</div>' : '') + '<div style="color:var(--t3);font-size:11px">' + esc(ago(c.at)) + '</div></div>' +
-        (c.undone ? '<span class="ubx"><span style="font-size:11px;color:var(--t3)">undone — order shows ' + c.from + ' again</span><button class="lk" data-mredo="' + esc(m.thread + '|' + c.id) + '" title="Put Claude\'s change back: ' + esc(c.item) + ' ' + c.from + ' → ' + c.to + '">Redo (back to ' + c.to + ')</button></span>'
-          : '<button class="lk" data-mu="' + esc(m.thread + '|' + c.id) + '" title="Claude read it wrong? Puts ' + esc(c.item) + ' back to ' + c.from + ' on the order">Undo (back to ' + c.from + ')</button>') + '</div>';
+        (c.undone ? '<span class="ubx"><span style="font-size:11px;color:var(--t3)">You set it back to ' + c.from + ' — order shows ' + c.from + ' now</span><button class="lk" data-mredo="' + esc(m.thread + '|' + c.id) + '" data-lbl="Change order to ' + c.to + ' (' + esc(m.who) + ' was right)" title="Changes ' + esc(c.item) + ' on this order from ' + c.from + ' to ' + c.to + ', like ' + esc(m.who) + '\'s email said">Change order to ' + c.to + ' (' + esc(m.who) + ' was right)</button></span>'
+          : '<button class="lk" data-mu="' + esc(m.thread + '|' + c.id) + '" data-lbl="Claude got it wrong — change order back to ' + c.from + '" title="Changes ' + esc(c.item) + ' on this order from ' + c.to + ' back to ' + c.from + '">Claude got it wrong — change order back to ' + c.from + '</button>') + '</div>';
     }).join('') + '</div>';
   }
   if (fl.length) {
@@ -1779,15 +1779,15 @@ document.addEventListener('click', function (e) {
   if (t.dataset.eo != null) return openEdit(+t.dataset.eo);
   if (t.dataset.ms != null) return openSend(+t.dataset.ms);
   if (t.id === 'msGo') return sendGo(t);
-  if (t.dataset.mu) { t.disabled = true; t.textContent = 'Undoing…'; var mu = t.dataset.mu.split('|'); return run('appMailUndo', [mu[0], mu[1]], function () { toast('Undone — the order is back the way it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Undo'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.mu) { t.disabled = true; t.textContent = 'Saving…'; var mu = t.dataset.mu.split('|'); return run('appMailUndo', [mu[0], mu[1]], function () { toast('Saved — the order is back to what you first ordered.'); load(true); }, function (er) { t.disabled = false; t.textContent = t.dataset.lbl; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mri) { t.textContent = 'Re-checking…'; return run('appMailRecheckInvoice', [t.dataset.mri], function () { toast('Invoice re-checked.'); load(true); }, function (er) { t.textContent = 'Re-check invoice'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.pkc) { t.textContent = 'Clearing…'; return run('appPkgClear', [t.dataset.pkc], function () { load(true); }); }
   if (t.dataset.pkchk) { t.textContent = 'Checking…'; return run('appPkgCheck', [], function (x) { toast(x === 'busy' ? 'Already checking — give it a minute.' : 'Checked: ' + x); load(true); }); }
   if (t.dataset.mseen) return run('appMailSeen', [t.dataset.mseen], function () { load(true); });
-  if (t.dataset.mredo) { t.disabled = true; t.textContent = 'Redoing…'; var mr = t.dataset.mredo.split('|'); return run('appMailRedo', [mr[0], mr[1]], function () { toast('Redone — Claude\'s change is back on the order.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Redo'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.mredo) { t.disabled = true; t.textContent = 'Saving…'; var mr = t.dataset.mredo.split('|'); return run('appMailRedo', [mr[0], mr[1]], function () { toast('Saved — the order now matches the vendor\'s email.'); load(true); }, function (er) { t.disabled = false; t.textContent = t.dataset.lbl; toast(er && er.message || String(er), true); }); }
   if (t.dataset.meta) { var ta = document.getElementById('eta-' + t.dataset.meta); t.disabled = true; t.textContent = 'Sending…'; return run('appMailAskEta', [t.dataset.meta, ta ? ta.value : ''], function (r) { toast('Sent to ' + r.to + '. I\'ll put the date on the sheet when he answers.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Send'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mskip) return run('appMailSkipEta', [t.dataset.mskip], function () { load(true); });
-  if (t.dataset.ou) { t.disabled = true; t.textContent = 'Undoing…'; return run('appUndoOrder', [t.dataset.ou], function (r) { toast('Undone — "' + r.header + '" is back the way it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Undo'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.ou) { var ol = t.textContent; t.disabled = true; t.textContent = 'Saving…'; return run('appUndoOrder', [t.dataset.ou], function (r) { toast('Saved — "' + r.header + '" is back how it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = ol; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mc) { t.textContent = 'Checking…'; return run('appMailCheck', [], function (x) { toast(x === 'busy' ? 'Already checking — give it a minute.' : 'Email checked.'); load(true); }); }
   if (t.dataset.tg) { TARGET = +t.dataset.tg; FSEL = {}; return renderFc(); }
   if (t.dataset.ff) { ffilt = t.dataset.ff; return renderFc(); }
