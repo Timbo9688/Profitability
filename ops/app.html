@@ -212,6 +212,7 @@ tr.grp:hover{background:none}
 .mbx{border:1px solid rgba(251,179,21,.35);background:rgba(251,179,21,.07);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.45;display:flex;flex-direction:column;gap:8px}
 .mbx.info{border-color:var(--line);background:rgba(255,255,255,.03)}
 .mbx .h{font-weight:650;color:#ffd27a;font-size:11px;letter-spacing:.04em;text-transform:uppercase}.mbx.info .h{color:var(--t3)}
+.hist{display:flex;flex-direction:column;gap:10px;padding-top:14px;padding-bottom:14px;max-height:65vh;overflow:auto}.hm{border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:88%;align-self:flex-end;background:rgba(255,255,255,.03)}.hm.v{align-self:flex-start;background:rgba(80,160,255,.07);border-color:rgba(80,160,255,.3)}.hw{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--t3);margin-bottom:4px}.hw b{color:var(--t1)}.ht{white-space:pre-wrap;font-size:13px;line-height:1.45;color:var(--t2);word-break:break-word}.hf{font-size:11.5px;color:var(--t3);margin-top:6px}.hn{border-top:1px solid var(--line);padding-top:10px;font-size:12.5px;color:var(--t2);display:flex;flex-direction:column;gap:5px}.hn .h{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--t3)}.hn span{color:var(--t3);font-size:11px}
 .mbx .q{color:var(--t3);font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
 .mbx .hint{color:var(--t2);font-size:12px}.mbx .ubx{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
 .mbx.eta{border-color:rgba(80,160,255,.45);background:rgba(80,160,255,.08)}.mbx.eta .h{color:#8cc4ff}textarea.eta-in{min-height:120px;font-size:13px}
@@ -853,7 +854,7 @@ function mailBits(o, i) {
   if (!m) { if (o.mailTo) out.btn = '<button class="btn gh" data-ms="' + i + '">Send to ' + esc(o.mailTo) + '</button>'; return out; }
   var st = m.stage === 'sent' ? 'Sent to ' + m.who : m.stage === 'replied' ? m.who + ' replied' : { invoice: 'Invoice in', paid: 'Paid', shipped: 'Shipped' }[m.stage];
   if (m.stage === 'shipped' && m.pro) st += ' · ' + (m.proLabel || 'PRO ' + m.pro);
-  var h = '<div class="mst"><span class="pill ' + m.stage + '">' + esc(st) + '</span><span>emailed ' + esc(ago(m.sentAt)) + '</span><a href="' + esc(m.url) + '" target="_blank" rel="noopener">Open email</a><button class="lk" data-mc="1">Check now</button></div>';
+  var h = '<div class="mst"><span class="pill ' + m.stage + '">' + esc(st) + '</span><span>emailed ' + esc(ago(m.sentAt)) + '</span><a href="' + esc(m.url) + '" target="_blank" rel="noopener">Open email</a><button class="lk" data-mc="1">Check now</button><button class="lk" data-mh="' + esc(m.thread) + '">Email history</button></div>';
   if (m.trk) h += '<div class="trk"><b>' + (m.trk.delivered ? 'Delivered ' + esc(m.trk.on) : m.trk.eta ? 'ETA ' + esc(m.trk.eta) : 'No ETA yet') + '</b>' + (m.trk.details ? ' · ' + esc(m.trk.details) : '') + (m.trk.where ? ' (' + esc(m.trk.where) + ')' : '') + (m.trk.carrier === 'UPS' ? ' <a href="https://www.ups.com/track?tracknum=' + encodeURIComponent(m.pro) + '" target="_blank" rel="noopener">Track</a>' : '') + '</div>';
   else if (m.noKey) h += '<div class="trk">ETA shows up after the morning tracking check.</div>';
   var ch = (m.changes || []).filter(function (c) { return !c.seen; }), fl = m.flags || [];
@@ -1001,6 +1002,20 @@ function adjCancel() {
   var c = $('adjConf'); if (c) c.remove();
   ['adjM', 'adjQ', 'adjR'].forEach(function (id) { $(id).disabled = false; });
   $('adjGo').style.display = ''; $('adjGo').disabled = false;
+}
+function openHistory(thread) {
+  $('modal').innerHTML = '<div class="mb"><div style="padding:48px;text-align:center;color:var(--t3)">Loading the emails…</div></div>';
+  $('drawer').classList.remove('on'); $('modal').classList.add('on'); $('scrim').classList.add('on'); modalOpen = true;
+  run('appMailHistory', [thread], function (x) {
+    var day = function (ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+    $('modal').innerHTML = '<div class="mh"><div style="flex:1"><h2>' + esc(x.header) + ' · email history</h2><p>' + esc(x.subject || '') + ' — everything you and ' + esc(x.who) + ' wrote, plus every note Claude made (hidden ones too).</p></div><button class="ib" onclick="closeAll()">' + ICON.x + '</button></div>' +
+      '<div class="mb hist">' + x.msgs.map(function (m) {
+        return '<div class="hm' + (m.vendor ? ' v' : '') + '"><div class="hw"><b>' + esc(m.who) + '</b><span>' + esc(day(m.at)) + '</span></div><div class="ht">' + esc(m.text || '(no text)') + '</div>' +
+          (m.files.length ? '<div class="hf">📎 ' + esc(m.files.join(', ')) + '</div>' : '') + '</div>';
+      }).join('') +
+      (x.notes.length ? '<div class="hn"><div class="h">Claude\'s notes</div>' + x.notes.map(function (n) { return '<div><span>' + esc(day(n.at)) + '</span> ' + esc(n.text) + '</div>'; }).join('') + '</div>' : '') + '</div>' +
+      '<div class="mf"><span class="sp"></span><a class="btn gh" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open in Gmail</a><button class="btn pri" onclick="closeAll()">Close</button></div>';
+  });
 }
 function closeAll() { $('drawer').classList.remove('on'); $('modal').classList.remove('on'); $('scrim').classList.remove('on'); modalOpen = false; }
 
@@ -1757,7 +1772,7 @@ function setNav() { setTimeout(function () { if (typeof bulkBar === 'function' &
 var tt; function toast(m, bad) { var t = $('toast'); t.textContent = m; t.className = 'toast on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(function () { t.className = 'toast' + (bad ? ' bad' : ''); }, bad ? 6000 : 2600); }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mredo],[data-meta],[data-mskip],[data-ou],[data-mc],[data-mseen],[data-mri],[data-pkc],[data-pkchk],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
+  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mredo],[data-meta],[data-mskip],[data-ou],[data-mc],[data-mseen],[data-mri],[data-mh],[data-pkc],[data-pkchk],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
   if (!t) return;
   if (t.dataset.cqx) {
     if (!t.classList.contains('arm')) { t.classList.add('arm'); t.textContent = 'Delete?'; setTimeout(function () { t.classList.remove('arm'); t.textContent = '✕'; }, 4000); return; }
@@ -1788,6 +1803,7 @@ document.addEventListener('click', function (e) {
   if (t.dataset.meta) { var ta = document.getElementById('eta-' + t.dataset.meta); t.disabled = true; t.textContent = 'Sending…'; return run('appMailAskEta', [t.dataset.meta, ta ? ta.value : ''], function (r) { toast('Sent to ' + r.to + '. I\'ll put the date on the sheet when he answers.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Send'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mskip) return run('appMailSkipEta', [t.dataset.mskip], function () { load(true); });
   if (t.dataset.ou) { var ol = t.textContent; t.disabled = true; t.textContent = 'Saving…'; return run('appUndoOrder', [t.dataset.ou], function (r) { toast('Saved — "' + r.header + '" is back how it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = ol; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.mh) return openHistory(t.dataset.mh);
   if (t.dataset.mc) { t.textContent = 'Checking…'; return run('appMailCheck', [], function (x) { toast(x === 'busy' ? 'Already checking — give it a minute.' : 'Email checked.'); load(true); }); }
   if (t.dataset.tg) { TARGET = +t.dataset.tg; FSEL = {}; return renderFc(); }
   if (t.dataset.ff) { ffilt = t.dataset.ff; return renderFc(); }
