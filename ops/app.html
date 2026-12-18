@@ -202,6 +202,7 @@ tr.grp:hover{background:none}
 .ln:last-child{border-bottom:0}
 .ln b{font-weight:600}
 .card .acts{display:flex;gap:8px;margin-top:auto;flex-wrap:wrap}
+.pkl{display:flex;flex-direction:column;gap:5px;margin:4px 0 6px}.pk{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t2)}.pk b{color:#7ee2a8}.pk.dl b{color:var(--t3)}.pk.bad b{color:#ff6b6b}.pk a{color:var(--t2)}.pk .tn{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--t3)}.pkh{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--t3);margin-top:6px}.pkbar{grid-column:1/-1;display:flex;gap:12px;align-items:center;font-size:12px;color:var(--t3)}
 .trk{font-size:12px;color:var(--t2);margin:4px 0 6px}.trk b{color:#7ee2a8}.trk a{color:var(--t2);margin-left:4px}
 .card.flag{border-color:rgba(251,179,21,.55);box-shadow:0 0 0 1px rgba(251,179,21,.25)}
 .mst{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--t3)}
@@ -697,7 +698,7 @@ function render() {
   $('synced').textContent = D.synced || '—';
   $('sheet').href = $('sheet2').href = D.sheetUrl;
   $('who').textContent = D.user ? 'Signed in as ' + D.user : '';
-  $('nInc').textContent = D.orders.length;
+  $('nInc').textContent = D.orders.length + (D.packages || []).filter(function (g) { return g.delivered < g.pkgs.length && (!g.link || !D.orders.some(function (o) { return o.header === g.link; })); }).length;
   $('vendorlist').innerHTML = ((D.vendors && D.vendors.list) || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
   var list = $('itemlist'); list.innerHTML = D.items.map(function (it) { return '<option value="' + esc(it.name) + '">'; }).join('');
   var ov = view === 'ord';
@@ -829,11 +830,21 @@ function renderInc() {
     return '<div class="card' + (mi.flag ? ' flag' : '') + '"><div><div class="eyebrow">Vendor order</div><h3 style="margin-top:6px">' + esc(o.header) + '</h3></div>' +
       '<div class="meta"><span><b class="num" style="color:var(--t1)">' + pcs + '</b> pieces</span><span>' + o.lines.length + ' line' + (o.lines.length > 1 ? 's' : '') + '</span>' + (val ? '<span>≈ ' + money(val) + ' at cost</span>' : '') + '</div>' +
       '<div class="lines">' + o.lines.map(function (l) { return '<div class="ln"><span>' + esc(l.item) + '</span><b class="num">×' + l.qty + '</b></div>'; }).join('') + '</div>' +
+      (D.packages || []).filter(function (g) { return g.link === o.header; }).map(function (g) { return '<div class="pkh">Tracking from ' + esc(g.vendor) + (g.orderNo ? ' · order ' + esc(g.orderNo) : '') + (g.mail ? ' · <a href="' + esc(g.mail) + '" target="_blank" rel="noopener" style="color:var(--t3)">email</a>' : '') + ' · <button class="lk" data-pkc="' + esc(g.key) + '">clear</button></div>' + pkLines(g); }).join('') +
       mi.html + '<div class="acts"><button class="btn blue" data-ci="' + i + '">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Check in</button><button class="btn gh" data-eo="' + i + '">Edit</button>' + mi.btn + '</div></div>';
+  });
+  var PK = D.packages || [], lone = PK.filter(function (g) { return !g.link || !D.orders.some(function (o) { return o.header === g.link; }); });
+  lone.forEach(function (g) {
+    var all = g.delivered === g.pkgs.length;
+    h.push('<div class="card' + (g.problem ? ' flag' : '') + '"><div><div class="eyebrow">Package' + (g.pkgs.length > 1 ? 's · ' + g.pkgs.length : '') + (all ? ' · delivered' : '') + '</div><h3 style="margin-top:6px">' + esc(g.vendor) + '</h3></div>' +
+      '<div class="meta">' + (g.orderNo ? '<span>Order ' + esc(g.orderNo) + '</span>' : '') + (g.inbox ? '<span>' + esc(g.inbox) + ' email</span>' : '') + '</div>' +
+      (g.items ? '<div class="lines"><div class="ln"><span>' + esc(g.items) + '</span></div></div>' : '') + pkLines(g) +
+      '<div class="acts">' + (g.mail ? '<a class="btn gh" href="' + esc(g.mail) + '" target="_blank" rel="noopener">Open email</a>' : '') + '<button class="btn gh" data-pkc="' + esc(g.key) + '" title="Removes this card. Nothing on the sheet changes.">Got it — clear</button></div></div>');
   });
   h.push('<div class="card new" onclick="openNew()"><div class="plus">+</div><div style="font-weight:600;color:var(--t1)">New vendor order</div><div style="font-size:12px">' + D.freeSlots + ' open slot' + (D.freeSlots === 1 ? '' : 's') + ' on the sheet</div></div>');
   var u = D.undo, ub = u ? '<div class="undobar"><div><b>Last change:</b> ' + (u.kind === 'cancel' ? 'cancelled' : 'edited') + ' "' + esc(u.header) + '" ' + esc(ago(u.at)) + '<br><span>Undo will ' + esc(u.text) + '.</span></div><button class="btn gh" data-ou="' + esc(u.id) + '">Undo</button></div>' : '';
-  $('orders').innerHTML = ub + h.join('');
+  var pb = '<div class="pkbar"><span>Vendor shipping emails (tim@ + sales@) are checked every 10 min.</span><button class="lk" data-pkchk="1">Check now</button></div>';
+  $('orders').innerHTML = ub + pb + h.join('');
 }
 
 /* email the vendor + what Claude did with the replies */
@@ -870,6 +881,13 @@ function mailBits(o, i) {
   if ((m.waiting || []).length) h += '<div class="trk">Waiting on ' + esc(m.who) + ' for a restock date: ' + esc(m.waiting.join(', ')) + '</div>';
   if (ch.length || fl.length) h += '<div style="text-align:right"><button class="lk" data-mseen="' + esc(m.thread) + '" title="Hides these notes from the card. Doesn\'t change the order.">Got it — hide these notes</button></div>';
   out.html = h; return out;
+}
+function pkLines(g) {
+  return '<div class="pkl">' + g.pkgs.map(function (p) {
+    var st = p.status === 'delivered' ? 'Delivered' + (p.on ? ' ' + p.on : '') : p.status === 'out_for_delivery' ? 'Out for delivery' : p.status === 'problem' ? 'Problem' : p.eta ? 'ETA ' + p.eta : p.status === 'in_transit' ? 'In transit' : 'Shipped · no ETA yet';
+    return '<div class="pk' + (p.status === 'delivered' ? ' dl' : p.status === 'problem' ? ' bad' : '') + '"><b>' + esc(st) + '</b>' + (p.details && p.status !== 'delivered' ? '<span>' + esc(p.details) + (p.where ? ' (' + esc(p.where) + ')' : '') + '</span>' : '') +
+      '<a href="' + esc(p.url) + '" target="_blank" rel="noopener"><span class="tn">' + esc((p.carrier ? p.carrier + ' ' : '') + p.tn) + '</span></a></div>';
+  }).join('') + '</div>';
 }
 function ago(ms) { if (!ms) return ''; var d = (Date.now() - ms) / 6e4; if (d < 1) return 'just now'; if (d < 60) return Math.round(d) + ' min ago'; if (d < 1440) return Math.round(d / 60) + ' h ago'; var t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate(); }
 function openSend(i) {
@@ -1715,7 +1733,7 @@ function setNav() { setTimeout(function () { if (typeof bulkBar === 'function' &
 var tt; function toast(m, bad) { var t = $('toast'); t.textContent = m; t.className = 'toast on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(function () { t.className = 'toast' + (bad ? ' bad' : ''); }, bad ? 6000 : 2600); }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mredo],[data-meta],[data-mskip],[data-ou],[data-mc],[data-mseen],[data-mri],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
+  var t = e.target.closest('[data-cqx],[data-bk],[data-cqt],[data-ship],[data-cqa],[data-dnj],[data-qa],[data-bdel],[data-of],[data-oo],[data-bs],[data-be],[data-bsave],[data-bcan],[data-osave],[data-ost],[data-v],[data-f],[data-m],[data-go],#tbl th,tr[data-i],[data-ci],[data-ord],[data-dq],[data-c],[data-nq],[data-nr],[data-om],[data-eo],[data-ms],[data-mu],[data-mredo],[data-meta],[data-mskip],[data-ou],[data-mc],[data-mseen],[data-mri],[data-pkc],[data-pkchk],#msGo,[data-tg],[data-ff],[data-fs],[data-fq],[data-fall],[data-fgo],#noCancel,#noAdd,#ciGo,#noGo,#refresh,#scrim');
   if (!t) return;
   if (t.dataset.cqx) {
     if (!t.classList.contains('arm')) { t.classList.add('arm'); t.textContent = 'Delete?'; setTimeout(function () { t.classList.remove('arm'); t.textContent = '✕'; }, 4000); return; }
@@ -1739,6 +1757,8 @@ document.addEventListener('click', function (e) {
   if (t.id === 'msGo') return sendGo(t);
   if (t.dataset.mu) { t.disabled = true; t.textContent = 'Undoing…'; var mu = t.dataset.mu.split('|'); return run('appMailUndo', [mu[0], mu[1]], function () { toast('Undone — the order is back the way it was.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Undo'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.mri) { t.textContent = 'Re-checking…'; return run('appMailRecheckInvoice', [t.dataset.mri], function () { toast('Invoice re-checked.'); load(true); }, function (er) { t.textContent = 'Re-check invoice'; toast(er && er.message || String(er), true); }); }
+  if (t.dataset.pkc) { t.textContent = 'Clearing…'; return run('appPkgClear', [t.dataset.pkc], function () { load(true); }); }
+  if (t.dataset.pkchk) { t.textContent = 'Checking…'; return run('appPkgCheck', [], function (x) { toast(x === 'busy' ? 'Already checking — give it a minute.' : 'Checked: ' + x); load(true); }); }
   if (t.dataset.mseen) return run('appMailSeen', [t.dataset.mseen], function () { load(true); });
   if (t.dataset.mredo) { t.disabled = true; t.textContent = 'Redoing…'; var mr = t.dataset.mredo.split('|'); return run('appMailRedo', [mr[0], mr[1]], function () { toast('Redone — Claude\'s change is back on the order.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Redo'; toast(er && er.message || String(er), true); }); }
   if (t.dataset.meta) { var ta = document.getElementById('eta-' + t.dataset.meta); t.disabled = true; t.textContent = 'Sending…'; return run('appMailAskEta', [t.dataset.meta, ta ? ta.value : ''], function (r) { toast('Sent to ' + r.to + '. I\'ll put the date on the sheet when he answers.'); load(true); }, function (er) { t.disabled = false; t.textContent = 'Send'; toast(er && er.message || String(er), true); }); }
