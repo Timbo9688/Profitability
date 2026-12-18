@@ -212,12 +212,12 @@ tr.grp:hover{background:none}
 .mbx{border:1px solid rgba(251,179,21,.35);background:rgba(251,179,21,.07);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.45;display:flex;flex-direction:column;gap:8px}
 .mbx.info{border-color:var(--line);background:rgba(255,255,255,.03)}
 .mbx .h{font-weight:650;color:#ffd27a;font-size:11px;letter-spacing:.04em;text-transform:uppercase}.mbx.info .h{color:var(--t3)}
-.mbx .q{color:var(--t3);font-style:italic}
+.mbx .q{color:var(--t3);font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
 .mbx .hint{color:var(--t2);font-size:12px}.mbx .ubx{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
 .mbx.eta{border-color:rgba(80,160,255,.45);background:rgba(80,160,255,.08)}.mbx.eta .h{color:#8cc4ff}textarea.eta-in{min-height:120px;font-size:13px}
 .btn.sm{padding:6px 12px;font-size:12.5px}
 .undobar{grid-column:1/-1;display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px solid var(--line2);background:var(--s2);border-radius:12px;padding:10px 14px;font-size:13px;color:var(--t1)}.undobar span{color:var(--t3);font-size:12px}
-.mbx .ch{display:flex;gap:8px;align-items:flex-start}.mbx .ch>div{flex:1}.mbx .ch.undone>div{opacity:.45;text-decoration:line-through}
+.mbx .ch{display:flex;flex-direction:column;gap:4px;align-items:stretch}.mbx .ch>div{flex:none;min-width:0}.mbx .ch>.lk,.mbx .ch .ubx{align-self:flex-start;text-align:left;align-items:flex-start}.mbx .ch.undone>div{opacity:.45;text-decoration:line-through}
 .mail-in{width:100%;background:var(--s2);border:1px solid var(--line2);border-radius:10px;color:var(--t1);padding:10px 12px;font:inherit;font-size:13.5px}
 textarea.mail-in{min-height:260px;resize:vertical;line-height:1.5}
 .card.new{border-style:dashed;align-items:center;justify-content:center;min-height:220px;cursor:pointer;color:var(--t2);background:transparent;transition:all .15s}
@@ -861,7 +861,7 @@ function mailBits(o, i) {
     out.flag = ch.some(function (c) { return !c.undone; });
     h += '<div class="mbx"><div class="h">Changed by Claude · from ' + esc(m.who) + '\'s email</div><div class="hint">Already done on the sheet — nothing you need to do. Only use the button if Claude read the email wrong.</div>' + ch.map(function (c) {
       return '<div class="ch' + (c.undone ? ' undone' : '') + '"><div><b>' + esc(c.item) + ': ' + c.from + ' → ' + c.to + '</b>' + (c.bo ? ' <span style="color:var(--t3)">(' + c.bo + ' moved to ' + esc(c.boHeader) + ')</span>' : '') +
-        '<br>' + esc(c.reason) + (c.quote ? '<div class="q">“' + esc(c.quote) + '”</div>' : '') + '<div style="color:var(--t3);font-size:11px">' + esc(ago(c.at)) + '</div></div>' +
+        '<br>' + esc(c.reason) + (c.quote ? '<div class="q" title="' + esc(c.quote) + '">“' + esc(c.quote) + '”</div>' : '') + '<div style="color:var(--t3);font-size:11px">' + esc(ago(c.at)) + '</div></div>' +
         (c.undone ? '<span class="ubx"><span style="font-size:11px;color:var(--t3)">You set it back to ' + c.from + ' — order shows ' + c.from + ' now</span><button class="lk" data-mredo="' + esc(m.thread + '|' + c.id) + '" data-lbl="Change order to ' + c.to + ' (' + esc(m.who) + ' was right)" title="Changes ' + esc(c.item) + ' on this order from ' + c.from + ' to ' + c.to + ', like ' + esc(m.who) + '\'s email said">Change order to ' + c.to + ' (' + esc(m.who) + ' was right)</button></span>'
           : '<button class="lk" data-mu="' + esc(m.thread + '|' + c.id) + '" data-lbl="Claude got it wrong — change order back to ' + c.from + '" title="Changes ' + esc(c.item) + ' on this order from ' + c.to + ' back to ' + c.from + '">Claude got it wrong — change order back to ' + c.from + '</button>') + '</div>';
     }).join('') + '</div>';
@@ -869,7 +869,7 @@ function mailBits(o, i) {
   if (fl.length) {
     var need = fl.some(function (f) { return f.need; }); out.flag = out.flag || need;
     h += '<div class="mbx' + (need ? '' : ' info') + '"><div class="h">' + (need ? 'Check this' : 'From ' + esc(m.who) + '\'s email') + '</div>' + fl.map(function (f) {
-      return '<div>' + esc(f.text) + (f.quote && f.need ? '<div class="q">“' + esc(f.quote) + '”</div>' : '') + (f.inv && f.need ? ' <button class="lk" data-mri="' + esc(m.thread) + '">Re-check invoice</button>' : '') + '</div>';
+      return '<div>' + esc(f.text) + (f.quote && f.need ? '<div class="q" title="' + esc(f.quote) + '">“' + esc(f.quote) + '”</div>' : '') + (f.inv && f.need ? ' <button class="lk" data-mri="' + esc(m.thread) + '">Re-check invoice</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
   if (m.etaAsk) {
